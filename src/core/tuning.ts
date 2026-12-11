@@ -36,6 +36,7 @@
 
 import { filterResponse, normalise, type BandSettings } from './band';
 import type { Random } from './random';
+import type { ModeId } from './modes';
 
 /** A member occupying a spot, as the signalling server reports them. */
 export interface Station {
@@ -66,6 +67,11 @@ export interface Station {
    * to anyone who can hear them, which is who would be told it on the air.
    */
   about?: StationAbout;
+  /**
+   * A60: the mode the station is on. Absent means CW, which keeps the band
+   * message unchanged for every CW station and readable by older builds.
+   */
+  mode?: ModeId;
 }
 
 export interface StationAbout {

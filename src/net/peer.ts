@@ -16,6 +16,10 @@ import {
   type Action, type IceServer, type IcePolicy, type NegotiationEvent, type PeerState, type Signal,
 } from '../core/signalling';
 import type { KeyPacket } from '../core/link';
+import {
+  ChannelReader,
+  type PictureLine, type PictureStart, type SymbolPacket,
+} from '../core/digital-link';
 
 export interface ContactOptions {
   selfId: string;
@@ -25,6 +29,14 @@ export interface ContactOptions {
   /** Send a signal to the other side, via the server. */
   signal: (payload: Signal) => void;
   onPacket: (packet: KeyPacket) => void;
+  /**
+   * A60: digital packets on the same channel. A contact without these
+   * handlers drops them (and counts them), so a CW contact never mistakes a
+   * chunk of text for keying.
+   */
+  onSymbols?: (packet: SymbolPacket) => void;
+  onPictureStart?: (packet: PictureStart) => void;
+  onPictureLine?: (packet: PictureLine, start: PictureStart) => void;
   onPhase: (state: PeerState, words: string) => void;
   onLog?: (line: string) => void;
 }
@@ -36,8 +48,16 @@ export class Contact {
   private readonly pc: RTCPeerConnection;
   private channel: RTCDataChannel | null = null;
   private closed = false;
+  /** Parses everything off the channel; remembers the picture in progress (A60). */
+  private readonly reader: ChannelReader;
 
   constructor(private readonly options: ContactOptions) {
+    this.reader = new ChannelReader({
+      key: (packet) => options.onPacket(packet),
+      ...(options.onSymbols ? { symbols: options.onSymbols } : {}),
+      ...(options.onPictureStart ? { pictureStart: options.onPictureStart } : {}),
+      ...(options.onPictureLine ? { pictureLine: options.onPictureLine } : {}),
+    });
     this.state = newPeer(options.selfId, options.peerId);
     this.pc = new RTCPeerConnection({
       iceServers: options.ice,
@@ -91,6 +111,21 @@ export class Contact {
     return true;
   }
 
+  /**
+   * A60: a digital packet — a chunk of text, an FT8 message, or a picture's
+   * start or line. Pictures go ONLY this way, never by the server path.
+   */
+  sendDigital(packet: SymbolPacket | PictureStart | PictureLine): boolean {
+    if (this.channel === null || this.channel.readyState !== 'open') return false;
+    this.channel.send(JSON.stringify(packet));
+    return true;
+  }
+
+  /** Messages off the channel that were not understood, for diagnosis. */
+  get droppedPackets(): number {
+    return this.reader.dropped;
+  }
+
   get phase(): PeerState['phase'] {
     return this.state.phase;
   }
@@ -102,18 +137,8 @@ export class Contact {
   private adopt(channel: RTCDataChannel): void {
     this.channel = channel;
     channel.addEventListener('message', (event) => {
-      if (typeof event.data !== 'string') return;
-      try {
-        const raw = JSON.parse(event.data) as unknown;
-        if (typeof raw === 'object' && raw !== null) {
-          const p = raw as Record<string, unknown>;
-          if (typeof p['seq'] === 'number' && typeof p['t'] === 'number' && typeof p['down'] === 'boolean') {
-            this.options.onPacket({ seq: p['seq'], t: p['t'], down: p['down'] });
-          }
-        }
-      } catch {
-        /* not ours; ignore */
-      }
+      // Parsed, not trusted: see core/digital-link.ts's ChannelReader.
+      this.reader.read(event.data);
     });
   }
 

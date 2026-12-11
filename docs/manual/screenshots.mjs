@@ -142,6 +142,11 @@ await d.locator('button:has-text("Listen for a CQ")').click().catch(() => undefi
 await d.waitForTimeout(6000);
 await shot(d, 'qso-listening');
 await d.locator('button:has-text("Give up")').click().catch(() => undefined);
+// Digital (0.16.0): clock check run once, common skills as they first appear
+await d.locator('nav.tabs button:has-text("Digital")').click(); await d.waitForTimeout(600);
+await d.locator('button:has-text("Check my clock")').click();
+await d.waitForTimeout(2500);
+await shot(d, 'digital-full', { fullPage: true });
 // Progress
 await d.locator('nav.tabs button:has-text("Progress")').click(); await d.waitForTimeout(400);
 await shot(d, 'progress', { fullPage: true });

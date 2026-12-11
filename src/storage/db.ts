@@ -6,6 +6,7 @@
  * runtime dependencies at all and the whole storage layer is auditable.
  */
 
+import { addResult, parseResults, type DigitalResult } from '../core/digital-progress';
 import type { OpenSeries } from '../core/training';
 import type { Attempt, SessionRecord } from '../core/stats';
 import { partitionForRollup } from '../core/stats';
@@ -225,6 +226,22 @@ export class Store {
   async saveOpenSeries(series: OpenSeries): Promise<void> {
     const tx = this.db.transaction(STORE.meta, 'readwrite');
     tx.objectStore(STORE.meta).put({ ...series }, 'training-open');
+    await done(tx);
+  }
+
+  /**
+   * A60: rounds of the digital exercises, apart from the CW sessions so that
+   * nothing digital can move the Koch position or the CW charts.
+   */
+  async digitalResults(): Promise<DigitalResult[]> {
+    const tx = this.db.transaction(STORE.meta, 'readonly');
+    return parseResults(await request(tx.objectStore(STORE.meta).get('digital-results')));
+  }
+
+  async addDigitalResult(result: DigitalResult): Promise<void> {
+    const list = addResult(await this.digitalResults(), result);
+    const tx = this.db.transaction(STORE.meta, 'readwrite');
+    tx.objectStore(STORE.meta).put(list, 'digital-results');
     await done(tx);
   }
 

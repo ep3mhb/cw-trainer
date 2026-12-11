@@ -18,6 +18,7 @@ import { badge, clear, el, failureText } from './ui/dom';
 import { adminView } from './ui/admin';
 import { confirmFromLink, confirmTokenInHash } from './ui/email-confirm';
 import { bandView } from './ui/band';
+import { digitalView } from './ui/digital';
 import { helpView } from './ui/help';
 import { progressView } from './ui/progress';
 import { syncTraining } from './net/training';
@@ -27,7 +28,7 @@ import { receiveView } from './ui/receive';
 import { sendView } from './ui/send';
 import { settingsView } from './ui/settings';
 
-type TabId = 'receive' | 'send' | 'qso' | 'air' | 'progress' | 'settings' | 'help' | 'admin';
+type TabId = 'receive' | 'send' | 'qso' | 'air' | 'digital' | 'progress' | 'settings' | 'help' | 'admin';
 
 /**
  * `adminOnly` keeps a tab off the bar unless an administrator is signed in.
@@ -41,6 +42,7 @@ const TABS: { id: TabId; label: string; build: (ctx: Ctx) => View; adminOnly?: t
   { id: 'send', label: 'Send', build: sendView },
   { id: 'qso', label: 'QSO', build: qsoView },
   { id: 'air', label: 'On air', build: bandView },
+  { id: 'digital', label: 'Digital', build: digitalView },
   { id: 'progress', label: 'Progress', build: progressView },
   { id: 'settings', label: 'Settings', build: settingsView },
   { id: 'help', label: 'Help', build: helpView },
@@ -73,6 +75,7 @@ async function boot(): Promise<void> {
 
   const statusRow = el('div', { class: 'top-status' });
   const toastLine = el('div', { 'aria-live': 'polite' });
+  let toastTimer = 0;
   // Filled and shown by watchForUpdates() when a new build is waiting.
   const updateBanner = el('div', { class: 'update-banner', role: 'status', hidden: true });
   const startAudioButton = el('button', { class: 'btn primary', text: 'Enable sound' });
@@ -105,9 +108,14 @@ async function boot(): Promise<void> {
       }
     },
     toast: (message, tone) => {
+      // On air keeps its own reserved line under the radio, so nothing above the radio comes and goes.
+      const host = ctx.toastHost?.isConnected && ctx.toastHost.getClientRects().length > 0 ? ctx.toastHost : toastLine;
       clear(toastLine);
-      toastLine.append(el('p', { class: `notice ${tone ?? ''}`.trim(), text: message }));
-      window.setTimeout(() => clear(toastLine), 6000);
+      if (host !== toastLine) clear(host);
+      host.append(el('p', { class: `notice ${tone ?? ''}`.trim(), text: message }));
+      // One timer: an older message's timer must not clear a newer one early.
+      window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => { clear(toastLine); if (ctx.toastHost) clear(ctx.toastHost); }, 6000);
     },
     member: null,
     setMember: (member) => {
@@ -160,7 +168,12 @@ async function boot(): Promise<void> {
       badge('Course', `${String(ctx.progress.unlocked)} chars`),
       badge('Audio', label, state === 'running' ? 'good' : state === 'none' ? 'warn' : 'bad'),
     );
-    startAudioButton.hidden = state === 'running';
+    // Kept in the layout once running (invisible), so the header keeps its height and the page
+    // under it does not jump when sound starts (the On air radio moved up 56 px, 11 Dec 2026).
+    const running = state === 'running';
+    startAudioButton.style.visibility = running ? 'hidden' : '';
+    startAudioButton.tabIndex = running ? -1 : 0;
+    startAudioButton.setAttribute('aria-hidden', String(running));
     startAudioButton.textContent = state === 'none' ? 'Enable sound' : 'Restart audio';
   }
 
@@ -397,7 +410,7 @@ async function boot(): Promise<void> {
     // Taking over the panel is not taking over the page: the header, the tab
     // bar and the footer live outside `main` and used to survive, so a
     // scanned certificate arrived underneath "Enable sound", a speed badge
-    // and seven tabs. The class takes the member's furniture away.
+    // and eight tabs. The class takes the member's furniture away.
     document.body.classList.add('verifying');
     clear(main);
     main.append(certificateLookup(serial, (s) => api.certificate(s)));
@@ -408,7 +421,7 @@ async function boot(): Promise<void> {
    *
    * It takes over the panel in the same way a scanned certificate does, and
    * for the same reason — somebody who has never been here has no use for a
-   * row of seven tabs and a speed badge before they know what this is. The
+   * row of eight tabs and a speed badge before they know what this is. The
    * difference is that it is dismissed into the application rather than
    * being a dead end, so the furniture comes back as soon as they choose
    * anything.

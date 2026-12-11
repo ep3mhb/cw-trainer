@@ -2,7 +2,7 @@
 import { ABBREVIATIONS, GLOSSARY, HANDOVER_SIGNALS, KEY_TYPES, PROSIGN_MISTAKES, PROSIGN_NOTES, Q_CODES } from '../../src/data/reference.ts';
 import { KOCH_ORDER, MORSE, PROSIGNS } from '../../src/core/morse.ts';
 
-export const VERSION = '0.15.5';
+export const VERSION = '0.16.1';
 const letters = Object.fromEntries(Object.entries(MORSE).filter(([c]) => /^[A-Z]$/.test(c)));
 const digits = Object.fromEntries(Object.entries(MORSE).filter(([c]) => /^[0-9]$/.test(c)));
 const punct = Object.fromEntries(Object.entries(MORSE).filter(([c]) => !/^[A-Z0-9]$/.test(c)));
@@ -15,9 +15,9 @@ export default {
   ui: { contents: 'Contents', chapter: 'Chapter', figure: 'Figure', page: 'Page', version: `Version ${VERSION}` },
   cover: {
     title: 'CW Trainer', subtitle: 'User manual',
-    leds: ['Koch course', 'Sending practice', 'Simulated QSO', 'On air with others'],
+    leds: ['Koch course', 'Sending practice', 'Simulated QSO', 'Digital modes', 'On air with others'],
     meta: [
-      `**Version ${VERSION}** · November 2026`,
+      `**Version ${VERSION}** · December 2026`,
       'The web application at **cw.mikroutik.com**',
       '© 2026 Mohammad Bahrololoum, ex EP2MHB',
     ],
@@ -45,9 +45,9 @@ export default {
           blocks: [
             'Open **https://cw.mikroutik.com** in a current browser: Safari, Chrome, Edge or Firefox, on a computer, a tablet or a phone. Headphones or speakers are all you need to start; a key or paddle is optional, and Chapter 5 explains how to connect one.',
             { t: 'kv', items: [
-              ['Computer', 'Any recent browser. A keyboard is a perfectly good paddle: `[` is dit and `]` is dah.'],
+              ['Computer', 'Any recent browser. A keyboard is a perfectly good paddle: <kbd>[</kbd> is dit and <kbd>]</kbd> is dah.'],
               ['Phone or tablet', 'The same page. The key pad on screen becomes a touch paddle — left half dit, right half dah.'],
-              ['Sound', 'Wired headphones or the built-in speakers. Bluetooth is fine for listening but adds a delay that spoils sending practice (see 10.3).'],
+              ['Sound', 'Wired headphones or the built-in speakers. Bluetooth is fine for listening but adds a delay that spoils sending practice (see 12.3).'],
               ['Account', 'Only for the On air tab and the final exam; managed under Settings. Name, email address and a password of at least ten characters; your callsign if you hold one.'],
             ] },
           ],
@@ -80,7 +80,7 @@ export default {
         {
           title: 'The welcome page',
           blocks: [
-            'The first time you open the application on a device, before any of the tabs, you are shown a page that says what this is. Behind the words a band scope runs, and a station on it is calling — CQ CQ DE CW TRAINER K — so the first Morse you meet here is Morse being sent and read, with the letters appearing above it as they go.',
+            'The first time you open the application on a device, before any of the tabs, you are shown a page that says what this is. Behind the words a band scope runs, and a station on it is calling — `CQ CQ DE CW TRAINER K` — so the first Morse you meet here is Morse being sent and read, with the letters appearing above it as they go.',
             { t: 'fig', src: 'landing.png', n: 1, caption: 'The welcome page, shown once to a browser that has never been used here. The forty characters of the course are laid out beneath, with the two you begin with lit.' },
             'Beneath the band is the whole course: forty characters, K and M lit and the other thirty-eight waiting. It is an honest picture of the undertaking, and a more useful one than a sentence saying “forty characters”. Below that is one button, **Start lesson 1**, three short routes in for the three people who tend to arrive — somebody new to Morse, somebody returning after years away, somebody running a class — and the manual in its three languages.',
             { t: 'note', label: 'When you will and will not see it', text: 'It appears only on a browser holding no practice history, with nobody signed in — that is, only to somebody genuinely new to that device. Once you have answered a single drill you go straight to where you left off, as before. You can open it again whenever you like from **Help → About**, which is also how to show it to somebody else.' },
@@ -109,19 +109,20 @@ export default {
               ['Speed', 'Your current character speed and effective speed, as “18 / 8 WPM”. Change them on the Receive tab.'],
               ['Course', 'How many characters your course has unlocked so far, out of forty.'],
               ['Audio', 'The state of the sound engine. Green “running” is what you want. If it reads anything else, press the button beside it.'],
-              ['Enable sound / Restart audio', 'The same button under two names. It says “Enable sound” until audio has started once, and “Restart audio” after that. Press it whenever the sound goes away — for example after changing headphones.'],
+              ['Enable sound / Restart audio', 'The same button under two names. It says **Enable sound** until audio has started once, and **Restart audio** after that. Press it whenever the sound goes away — for example after changing headphones.'],
             ] },
           ],
         },
         {
           title: 'The tabs',
           blocks: [
-            { t: 'fig', src: 'tabs.png', n: 4, caption: 'The seven tab keys. The lit one is where you are. An eighth, ADMIN, appears only for a signed-in administrator (6.12).' },
+            { t: 'fig', src: 'tabs.png', n: 4, caption: 'The eight tab keys. The lit one is where you are. A ninth, ADMIN, appears only for a signed-in administrator (7.13).' },
             { t: 'table', head: ['Tab', 'What it is for', 'Needs'], rows: [
               ['**Receive**', 'The Koch course and copying drills. This is where most of your time goes.', 'Nothing'],
               ['**Send**', 'Keying practice against a target, with a timing report on what you sent.', 'A key, or the keyboard'],
               ['**QSO**', 'A complete contact with a simulated operator, in band noise, typed or keyed.', 'Nothing'],
               ['**On air**', 'The virtual band: sign in, tune, call CQ, work other members live.', 'An account and a connection'],
+              ['**Digital**', 'The digital modes: clock check, common skills and, as each mode arrives, its practice station.', 'Nothing'],
               ['**Progress**', 'Everything the application has measured about you, with CSV export.', 'Nothing'],
               ['**Settings**', 'Audio, key mapping, and your data (export, import, delete).', 'Nothing'],
               ['**Help**', 'A shorter version of this manual, always at hand, with a clickable Morse chart.', 'Nothing'],
@@ -177,7 +178,7 @@ export default {
           title: 'Running a session',
           blocks: [
             { t: 'steps', items: [
-              'Press **Start session**. A drill of the length set under “Drill length” (5 to 100 characters, default 25) is sent.',
+              'Press **Start session**. A drill of the length set under **Drill length** (5 to 100 characters, default 25) is sent.',
               'Type what you heard in the copy box as you hear it, or afterwards, then press <kbd>Enter</kbd>. Case does not matter; spaces do not matter.',
               'The drill is shown with your copy marked against it: correct characters, wrong ones, and ones you missed. **Replay** sends the same drill again if you want to hear what you missed.',
               'The next drill starts by itself. After ten, the session ends with your accuracy for the session and, if you met the rule, a newly unlocked character.',
@@ -193,7 +194,7 @@ export default {
             { t: 'kv', items: [
               ['My course lesson', 'The normal choice and the only one that can unlock a character.'],
               ['Any lesson', 'Plays any lesson in the course, so you can hear what is coming or go back over an earlier set that still catches you out.'],
-              ['My own set', 'Drills exactly the characters you type under “Characters to drill” — letters, digits, punctuation, or prosigns in angle brackets such as `<AR>`, separated however you like.'],
+              ['My own set', 'Drills exactly the characters you type under **Characters to drill** — letters, digits, punctuation, or prosigns in angle brackets such as `<AR>`, separated however you like.'],
             ] },
             'Sessions on a lesson that is not your own, or on a set of your own, are **practice**: they are recorded and they feed the confusion matrix, but they leave your course position alone. Nobody wants to unlock six characters by accident while poking at lesson 30.',
             { t: 'note', label: 'Already know some Morse?', text: 'If the first lesson is wasting your time, choose “Any lesson”, set it to where you actually are, and press **Start my course here**. That moves your course position, and the 90% rule takes over from there.' },
@@ -213,7 +214,7 @@ export default {
           title: 'Leaving a series part-finished',
           blocks: [
             'A series is ten drills, and you do not have to do the ten in one sitting. The series is written down as you go, so reloading the page, closing the tab, or your telephone putting the page to sleep all leave you at the drill you had reached rather than back at the first. Come back within the day and you carry on.',
-            'If you have asked for your records to be kept on the server (6.12), the series follows you between your own devices as well. Two drills on a laptop and eight on a telephone are one series of ten, and they earn the offer to move up exactly as ten in one place would. You are told when that happens rather than asked — it is your own work, and being made to approve it would be an irritation rather than a safeguard.',
+            'If you have asked for your records to be kept on the server (10.8), the series follows you between your own devices as well. Two drills on a laptop and eight on a telephone are one series of ten, and they earn the offer to move up exactly as ten in one place would. You are told when that happens rather than asked — it is your own work, and being made to approve it would be an irritation rather than a safeguard.',
             { t: 'note', label: 'What happens to a series you abandon', text: 'A series left alone for more than half a day stops being one you are in the middle of. It is closed and counted honestly as the short session it was — which means it will not earn a promotion, since that needs fifty characters in one session — and your next session starts fresh.' },
             'Where two devices have somehow been drilling the same series at once, the one with more drills done is the one that stands, and the other’s work is recorded as a session of its own rather than being thrown away. Nothing you have practised is ever discarded to settle a disagreement between two of your own machines.',
           ],
@@ -306,7 +307,7 @@ export default {
           title: 'If you close your account',
           blocks: [
             'Closing your account deletes the exam and the certificate outright, and the verification page stops answering for that serial. Worth knowing before you close rather than after, since neither can be recovered.',
-            { t: 'note', label: 'What the server keeps, and for how long', text: 'The final exam is the one part of your practice that reaches the server unless you ask for more: everything else — drills, settings, session history, statistics — stays in your browser, unless you switch on **training records** (chapter 7). The privacy notice says exactly what is held and for how long: **www.mikroutik.com/privacy.html**, also linked from Help → About.' },
+            { t: 'note', label: 'What the server keeps, and for how long', text: 'The final exam is the one part of your practice that reaches the server unless you ask for more: everything else — drills, settings, session history, statistics — stays in your browser, unless you switch on **training records** (chapter 10). The privacy notice says exactly what is held and for how long: **www.mikroutik.com/privacy.html**, also linked from Help → About.' },
           ],
         },
       ],
@@ -322,12 +323,12 @@ export default {
         {
           title: 'Keys and paddles',
           blocks: [
-            'What you own changes how you practise and how this application should be set. With no key at all, the bracket keys on your keyboard work: `[` for dit, `]` for dah — the convention of the VBand online keyer, so an adaptor already set up for VBand works here untouched. The left and right mouse buttons work too.',
+            'What you own changes how you practise and how this application should be set. With no key at all, the bracket keys on your keyboard work: <kbd>[</kbd> for dit, <kbd>]</kbd> for dah — the convention of the VBand online keyer, so an adaptor already set up for VBand works here untouched. The left and right mouse buttons work too.',
             ...KEY_TYPES.flatMap((k) => [{ t: 'h4', text: k.name }, k.how, { t: 'note', text: k.inThisApp }]),
             { t: 'h3', text: 'Iambic mode A and mode B' },
             'This only matters with a dual-lever paddle, and only in one situation: you squeeze both levers and then release them. In **mode A** the keyer finishes the element it is sending and stops. In **mode B** it finishes that element and then sends one more, of the opposite kind. Neither is more correct. Pick one and stay with it — the muscle memory is specific to the mode, and switching later means sending stray characters for a week. Mode B is the more common default.',
             { t: 'h3', text: 'Getting a USB paddle adaptor working' },
-            'Most inexpensive adaptors do not present themselves to the computer as a key or a keyboard. They appear as a mouse, and every dit becomes a real mouse click. This application accepts mouse buttons directly for exactly that reason, so many adaptors work with nothing to configure. The other common arrangement sends the bracket keys, which is the default here too. If neither works, **Settings → Key mapping → Set dit** captures whatever you press next, keyboard key or mouse button (see 8.2).',
+            'Most inexpensive adaptors do not present themselves to the computer as a key or a keyboard. They appear as a mouse, and every dit becomes a real mouse click. This application accepts mouse buttons directly for exactly that reason, so many adaptors work with nothing to configure. The other common arrangement sends the bracket keys, which is the default here too. If neither works, **Settings → Key mapping → Set dit** captures whatever you press next, keyboard key or mouse button (see 10.5).',
           ],
         },
         {
@@ -367,7 +368,7 @@ export default {
           title: 'The latency check',
           blocks: [
             'The **Latency check** panel on the Send tab shows how long your computer takes between the key closing and the tone starting. Under about 60 ms you stop noticing it; much above that you are practising against a delay that will not be there on the air.',
-            'The first figures shown are the browser’s own estimate, and it says so: “this figure is not a measurement”. Press **Measure for real** to have the application play a tone through your speakers and time it with your microphone — this tells you whether a delay is really there or the browser is reporting a stale number. The two need very different responses (see 10.3).',
+            'The first figures shown are the browser’s own estimate, and it says so: “this figure is not a measurement”. Press **Measure for real** to have the application play a tone through your speakers and time it with your microphone — this tells you whether a delay is really there or the browser is reporting a stale number. The two need very different responses (see 12.3).',
             { t: 'note', kind: 'warn', label: 'Bluetooth', text: 'Bluetooth headphones and speakers add 100–200 ms between your key and the tone, which no software can remove. They are fine for receiving practice, not for sending. The panel turns red and says so.' },
           ],
         },
@@ -406,7 +407,7 @@ export default {
               'G4ABC DE A65XY SK',
               '#      signing off. 73 is "best regards"; SK ends the contact for good.',
             ] },
-            'Chapter 10 has the full list of Q codes, abbreviations and prosigns used here.',
+            'Chapter 11 has the full list of Q codes, abbreviations and prosigns used here.',
           ],
         },
         {
@@ -452,13 +453,14 @@ export default {
       title: 'The On air tab — working other members',
       intro: [
         'This is the virtual band. You will not pick a member from a list. You will pick a frequency, and so will everyone else; tuning across the band you will hear signals arrive, rise to their proper pitch, and fade away again as you tune past — which means you can miss someone, exactly as on the air. Contacts are worked with your own key, live, and go into both stations’ logs.',
-        { t: 'fig', src: 'air-contact.png', n: 9, caption: 'The On air tab during a contact: status lamps, the band scope with its waterfall, the VFO with tuning knob, the Heard list, your key, your log and your account.' },
+        'Since version 0.16.0 the band is worked through a transceiver drawn on the page: a radio with a display, a main dial, keys and knobs, which you choose in Settings. Under the radio are the Heard list, your key and your log.',
+        { t: 'fig', src: 'air-contact.png', n: 9, caption: 'The desk transceiver during a contact. The display shows TX, the output power (Po) and the band scope; the other station is on the waterfall under the dial.' },
       ],
       sections: [
         {
           title: 'Signing in and creating an account',
           blocks: [
-            { t: 'fig', src: 'signin.png', n: 10, caption: 'The sign-in panel. “New here?” opens the registration form.' },
+            { t: 'fig', src: 'signin.png', n: 10, caption: 'The sign-in panel. **New here?** opens the registration form.' },
             'Live contacts need an account: a **name** (as you want it heard), an **email address** and a **password** of at least ten characters, plus your **callsign** if you hold one. Your password is never stored, only a one-way hash of it. A forgotten one is replaced through **Forgotten password**: a link is sent to your email that works once and for one hour.',
             { t: 'note', label: 'If the reset mail does not arrive', text: 'Look in your spam or junk folder before asking for another. The server sends from an address you have never written to, and some providers file a first message from one there; marking it as not spam keeps the next one in your inbox. The link works once and for one hour, so if an older one has expired, ask for a fresh one from **Forgotten password** rather than following the old mail.' },
             { t: 'h3', text: 'If you are not licensed yet' },
@@ -469,93 +471,129 @@ export default {
           ],
         },
         {
-          title: 'The status lamps',
+          title: 'Your radio',
           blocks: [
-            'The row of badges at the top of the panel is your rig’s status line. Each has a lamp: amber for you, green for good, grey for off, red for a problem.',
+            'Three radios are offered, under **Settings → Radio interface** (see 10.2). Every one works the band in the same way; only the look and the place of the controls differ.',
             { t: 'kv', items: [
-              ['You', 'Your callsign or training identifier, and “unconfirmed” or “training” where that applies.'],
-              ['Band', '“on the band” with the round trip to the server in milliseconds; “reconnecting” while the connection is being rebuilt — wait for “on the band” before keying; “off” after you leave.'],
-              ['On air', 'How many stations are on the band right now, including you.'],
-              ['Dial', 'Your frequency.'],
-              ['Contact', '“none”, “connecting…” while the direct channel is set up, “connected” during a contact, and a plain-words reason if it could not connect.'],
+              ['Desk transceiver', 'The default. A colour display with the spectrum and waterfall, a digital or analog S-meter, the big main dial on the right with the step and Next keys above it, and POWER, AF GAIN, NOISE and the sockets on the left.'],
+              ['Field portable', 'An olive case with a cream display and a monochrome scope, an analog meter beside it, MODE and TUNE rows of keys, and POWER, LAMP, AF GAIN and NOISE along the bottom.'],
+              ['Handheld', 'The desk radio stacked for a narrow screen, without the two small knobs. A phone always shows this one, whichever radio you chose.'],
             ] },
+            { t: 'figrow', figs: [
+              { src: 'radio-field.png', n: 11, caption: 'The field portable on a busy band.' },
+              { src: 'radio-handheld.png', n: 12, cls: 'phone', caption: 'The handheld, as a phone shows it.' },
+            ] },
+            'The callsign on the nameplate is yours. The sockets (PHONES, KEY, MIC) are drawn for the look of a real radio and do nothing. Keys drawn in red with a version under them, such as **PSK31 in 0.17** or **A/B in 0.17**, are things still to come and do nothing yet.',
+            { t: 'h3', text: 'Switching on' },
+            'The radio is switched off each time you open the On air tab: the display is dark and only **POWER** answers. Press it once and the radio comes on, joins the band and starts the sound. Press it again to switch off: you leave the band, the band noise stops and the display and lamps go dark. On the handheld, POWER is the key at the top right.',
+            { t: 'fig', src: 'radio-off.png', n: 13, caption: 'The desk radio switched off, as it is when you open the tab. Only POWER answers.' },
+            { t: 'note', text: 'Every message from the radio, such as “Sent on 7 048.50 kHz”, appears in a line reserved for it under the radio, never above it, so the radio stays still while you use it. The Contact badge (connecting, connected, or why it could not connect) is shown there too.' },
+          ],
+        },
+        {
+          title: 'The display',
+          blocks: [
+            { t: 'fig', src: 'lcd.png', n: 14, caption: 'The display of the desk radio: the status line, VFO A with the frequency and the S-meter, the band scope with its waterfall and the MODE keys.' },
+            'The top line of the display is the radio’s status line, read from left to right:',
+            { t: 'kv', items: [
+              ['RX / TX', 'Green RX while you receive, red TX while you transmit.'],
+              ['CW / RTTY', 'The mode the radio is in.'],
+              ['FIL 500 Hz', 'In CW, the width of the receive filter. In RTTY this place shows the decoder’s speed and shift instead (see 8.5).'],
+              ['Your callsign', 'As on the nameplate.'],
+              ['BAND', '“on the band” with the round trip to the server in milliseconds; “reconnecting” while the connection is rebuilt — wait for “on the band” before keying; “off” after you leave.'],
+              ['ON AIR', 'How many stations are on the air: everyone who is listening or calling, you included once you do.'],
+              ['Clock', 'The time in UTC, as radio amateurs log it.'],
+            ] },
+            'Below it, **VFO A** shows the band (40 m), the mode and your frequency in megahertz, as a real radio shows it: **7.018.00** is 7 018.00 kHz. Beside the frequency is the **S-meter**: the strength of what your receiver hears, from S1 to S9 and then in decibels above S9, up to S9+40 dB. With nobody sending it rests on the band noise, about S2 on a quiet band and higher on a poor one. It rises when a station in your passband is sending, falls back slowly when it stops, and drops as you tune off a station. While you transmit it reads output power (**Po**) instead.',
+            'The **METER** key changes the desk radio’s S-meter between the digital bar and an analog meter with a needle, which swings and settles like a real one. The field radio always has its analog meter.',
+            'The **TX LOCK** lamp above the keys lights while tuning is locked, that is while you transmit (see 7.8).',
           ],
         },
         {
           title: 'The band scope and waterfall',
           blocks: [
-            { t: 'fig', src: 'scope.png', n: 11, caption: 'The band scope: spectrum along the top, waterfall beneath, the kHz scale along the bottom. The red line is your dial; the bright trace is a station keying.' },
-            'The band scope is the band, **7 000 to 7 040 kHz**, drawn as an SDR draws it: a spectrum along the top and a waterfall beneath, scrolling down at a steady rate. A station shows as a peak on the spectrum and a bright trace on the waterfall **only while its key is down**, so you see the dits and dahs go by. The display shows the code being sent, not a carrier that never moves — a fake carrier would teach you to trust a picture over your ears. The noise floor rises and falls with the band conditions you choose.',
-            'Each station carries its callsign above the glass. **Amber** means you can hear it from where your dial is; a **green ring** means it is calling CQ; the **red line** is your dial and the lighter strip either side of it is your receiver passband. Stations on or near the same frequency share one label — the strongest two by name and “+3” for the rest, as a pile-up — and the Heard list below names them all.',
+            'The band scope is the band, **7 000 to 7 050 kHz**, drawn as an SDR draws it: a spectrum along the top and a waterfall beneath, scrolling down at a steady rate. A station shows as a peak on the spectrum and a bright trace on the waterfall **only while its key is down**, so you see the dits and dahs go by. The display shows the code being sent, not a carrier that never moves — a fake carrier would teach you to trust a picture over your ears. The noise floor rises and falls with the band conditions.',
+            'Every signal is drawn in its own mode, whatever mode your radio is in: CW as a narrow trace, RTTY as its two tones side by side. The digital segment, 7 040 to 7 050 kHz, is marked **DIGITAL**; the A0WX weather broadcast sits near its top (see 8.5). Beyond the two band edges the scope is hatched: there is no band there.',
+            'Under the waterfall, a **yellow outline** on a black strip marks your receiver passband, centred on your dial: a bell as wide as the filter in CW, a flat top as wide as both tones in RTTY. Each station carries its callsign above the glass. **Amber** means you can hear it from where your dial is; a **green ring** means it is calling CQ. Stations on or near the same frequency share one label — the strongest two by name and “+3” for the rest, as a pile-up — and the Heard list names them all.',
             { t: 'ul', items: [
               '**Drag** across the glass to tune; the dial follows your finger or pointer.',
               '**Press a station’s marker** to land exactly on it.',
-              'The legend under the glass names every colour used.',
+              'The **2D / 3D** key changes the waterfall between the flat view and a 3D view, in which the last seconds of the spectrum stand in rows. A small 2D or 3D in the top left corner of the scope says which you have.',
             ] },
+            'In RTTY, while your dial is inside the digital segment, the scope zooms in on those 10 kHz so the two tones of each station can be seen apart.',
           ],
         },
         {
-          title: 'The VFO: readout, knob and buttons',
+          title: 'Tuning: the main dial, the keys and the MODE keys',
           blocks: [
-            { t: 'fig', src: 'vfo.png', n: 12, caption: 'The dial row: step buttons, the frequency readout, the Next buttons and, on the right, the tuning knob.' },
-            { t: 'figrow', figs: [
-              { src: 'knob.png', cls: 'tiny', caption: 'The tuning knob. The dimple turns with the frequency.' },
-            ] },
-            'The **tuning knob** beside the readout is the VFO. Drag round it and the dial follows the angle of your finger or pointer: one full turn is exactly 1 kHz, in a hundred 10 Hz detents, which is the feel of a modern rig at its fine step. The mouse wheel over the knob steps it too, as do the arrow keys when it has focus; hold <kbd>Shift</kbd> for 100 Hz steps and use <kbd>Page Up</kbd> / <kbd>Page Down</kbd> for 1 kHz.',
+            { t: 'fig', src: 'controls.png', n: 15, cls: 'tiny', caption: 'The keys and the main dial of the desk radio. The dimple turns with the frequency.' },
+            'The **main dial** controls the VFO, the variable frequency oscillator that sets where you listen. Drag round it and the dial follows the angle of your finger or pointer: one full turn is exactly 1 kHz, in a hundred 10 Hz steps, which is the feel of a modern rig at its fine step. The mouse wheel over it steps it too, as do the arrow keys once you have pressed it; hold <kbd>Shift</kbd> for 100 Hz steps and use <kbd>Page Up</kbd> / <kbd>Page Down</kbd> for 1 kHz.',
             { t: 'kv', items: [
-              ['−10 / +10, −100 / +100, −1k / +1k', 'Step the dial by 10 Hz, 100 Hz or 1 kHz.'],
-              ['◂ Next / Next ▸', 'A signal scan: jump the dial down or up to the **nearest other station you could hear** once tuned to it, landing exactly on its frequency. A station too weak for your receiver is skipped, so you never land on empty noise; one outside your current passband still counts, because finding what your ears cannot hear yet is the point. If there is nobody in that direction, nothing happens.'],
-              ['The slider', 'Sweeps the whole band at once.'],
-              ['The readout', 'Your frequency, as an operator says it: “7 018.90 kHz”. Focus it and the arrow keys step it (Shift for 100 Hz, Page keys for 1 kHz).'],
+              ['−10 / +10, −100 / +100, −1K / +1K', 'Step the dial by 10 Hz, 100 Hz or 1 kHz.'],
+              ['◂ NEXT / NEXT ▸', 'A signal scan: jump the dial down or up to the **nearest other station you could hear** once tuned to it, landing exactly on its frequency. A station too weak for your receiver is skipped, so you never land on empty noise; one outside your current passband still counts, because finding what your ears cannot hear yet is the point. If there is nobody in that direction, nothing happens.'],
+              ['MODE keys', '**CW** and **RTTY** change how the radio receives and keep your frequency. PSK31, HELL, SSTV and FT8 are red: they come in later versions.'],
             ] },
-            { t: 'note', kind: 'good', label: 'Tip', text: 'Use the Next buttons to hop from signal to signal along the scope, then the knob for the last few hertz. A station sounds at your sidetone pitch when you are tuned exactly onto it, higher when your dial is low, lower when it is high. Getting a station to sound right is **zero-beating**, and it is the skill this interface exists to teach.' },
+            'As on a real radio, the dial tunes the whole band, 7 000 to 7 050 kHz, in any mode, and you hear every signal in any mode; but a CW signal is only read by your ears and an RTTY signal is only decoded with the radio in RTTY. You **send** only inside your mode’s part of the band plan: CW from 7 000 to 7 040 kHz, RTTY from 7 040 to 7 050 kHz. Outside it, Find a clear spot, Call CQ and Send are refused, and the line under the radio says why.',
+            { t: 'note', kind: 'good', label: 'Tip', text: 'Use the Next keys to hop from signal to signal along the scope, then the main dial for the last few hertz. A station sounds at your sidetone pitch when you are tuned exactly onto it, higher when your dial is low, lower when it is high. Getting a station to sound right is **zero-beating**, and it is the skill this interface exists to teach.' },
+          ],
+        },
+        {
+          title: 'AF GAIN, NOISE and LAMP',
+          blocks: [
+            { t: 'kv', items: [
+              ['AF GAIN', 'The volume. A knob with end stops from MIN to MAX that follows your ear, as a real volume control does: each part of the turn changes the level by about the same amount. Turn it with a drag or the mouse wheel.'],
+              ['NOISE', 'The band conditions, a switch with four positions: **QUIET**, **NORMAL**, **POOR** and **BUSY**. The handheld has no NOISE knob; the same choice is under **Settings → Radio interface → Band conditions**, and the radio and Settings always agree.'],
+              ['LAMP', 'Lights the display for a dark room and dims the rest of the radio. Press it again to turn it off.'],
+            ] },
+            'The band conditions put the same noise floor and static under every station you hear, through the same receiver filter, so a contact is worked in noise rather than in a silent room. The fading (QSB) of the setting rides on every station, and the noise floor on the scope follows it. On **POOR** static crashes crackle in the noise and flash across the waterfall. On **BUSY** the band fills with a contest: about fourteen CW stations calling CQ TEST, sending 5NN and a serial number, each at its own speed and with its own fading and drift, and a few RTTY stations sending in bursts. They are practice stations made in your own browser, so they cannot be answered, but Next finds them and they are good copying practice.',
+            'The radio remembers METER, 2D / 3D, LAMP, AF GAIN and NOISE for next time.',
           ],
         },
         {
           title: 'The Heard list',
           blocks: [
-            { t: 'fig', src: 'heard.png', n: 13, caption: 'The Heard list during a contact: the other station with its signal bar, frequency, pitch and a plain-words strength, and the buttons for it.' },
+            { t: 'fig', src: 'heard.png', n: 16, caption: 'The Heard list during a contact: the other station with its signal bar, frequency, pitch and a plain-words strength, and the buttons for it.' },
             '**Heard** lists what is audible from where your dial is, loudest first, each with a signal bar (an S-meter), its frequency, the pitch it sounds at for you, and a plain-words report such as “loud and clear”. A station too weak or too far off your dial is simply not there, as on the air. Under the callsign is whatever the station put in its profile — name, QTH, rig — as it would send it in the exchange.',
             { t: 'kv', items: [
               ['Zero-beat', 'Puts your dial exactly on that station.'],
               ['Tune to', 'Shown for a caller who is off your dial. A CQ is meant to be found, so a station calling CQ is named even when you cannot hear it yet.'],
-              ['Answer', 'Start a contact with that station (see 6.6).'],
+              ['Answer', 'Start a contact with that station (see 7.8).'],
               ['End contact', 'Replaces Answer during a contact.'],
-              ['Report', 'Report the station to the administrators (see 6.11).'],
+              ['Report', 'Report the station to the administrators (see 7.12).'],
               ['Mute / Remove', 'Administrators only.'],
             ] },
             'The **link line** under a station you are in contact with tells you what the connection is doing: how many key movements arrived, how many were late, and the delay in use. It turns red when the delay reaches half a second or packets went missing. That is your network or theirs, in those words — never dressed up as poor conditions or left to look like bad sending.',
-            { t: 'h3', text: 'Band conditions' },
-            'The **Band conditions** choice under the Heard list puts the same noise floor and static under every station you hear, through the same receiver filter, so a contact is worked in noise rather than in a silent room. The fading (QSB) of the preset rides on every station, and the noise floor on the scope follows it. The stations themselves are at the level the Heard list shows for them.',
           ],
         },
         {
           title: 'Calling CQ, and answering',
           blocks: [
+            'The four keys under the display of the desk radio (beside it on the field radio) are **Find a clear spot**, **Listen here**, **Call CQ here** and **Leave the band**.',
             { t: 'h3', text: 'To call' },
             { t: 'steps', items: [
-              'Press **Find a clear spot**. The dial moves to a frequency with nobody near it.',
-              'Press **Call CQ here**. Your key is armed, you are marked as calling (green ring on the scope), and the button reads “Calling CQ here”.',
+              'Press **Find a clear spot**. The dial moves to a frequency with nobody near it, inside your mode’s part of the band.',
+              'Press **Call CQ here**. Your key is armed, you are marked as calling (green ring on the scope), and the key reads “Calling CQ”.',
               'Send `CQ CQ CQ DE <your call> <your call> K` on your key. Everyone on the band hears it at the pitch their own dial gives it.',
-              'When someone answers, the contact connects by itself: the Contact lamp goes “connecting…” then “connected”, and their station appears in Heard with **End contact** beside it.',
+              'When someone answers, the contact connects by itself: the Contact badge under the radio goes “connecting…” then “connected”, and their station appears in Heard with **End contact** beside it.',
             ] },
             { t: 'h3', text: 'To answer' },
             { t: 'steps', items: [
-              'Find a station calling CQ — a green ring on the scope, or a row in Heard marked “calling CQ”. Press **Tune to** if you are not already on them.',
+              'Find a station calling CQ — a green ring on the scope, or a row in Heard marked CQ. Press **Tune to** if you are not already on them.',
               'Press **Answer**. Your dial moves onto them, the direct connection is set up (a few seconds) and your key is armed.',
               'Send `<their call> DE <your call> <your call> K`, then work them as you would on the air: report, name, QTH, and so on (Chapter 6 has the shape).',
             ] },
-            '**Listen here** puts you on the band at your current frequency without calling — you hear everyone, and everyone can see you on the scope, but your key stays disarmed. **End contact** closes a contact; it goes into both logs at once. **Leave the band** takes you off the air: nobody hears you and you hear nobody until you come back.',
-            { t: 'fig', src: 'air-phone-heard.png', n: 14, cls: 'phone', caption: 'On a phone: a station calling CQ has been found with Next ▸ and appears in Heard with Answer.' },
+            '**Listen here** puts you on the band at your current frequency without calling — you hear everyone, and everyone can see you on the scope, but your key stays disarmed. **End contact** closes a contact; it goes into both logs at once. **Leave the band** takes you off the air with the radio left on: nobody hears you and you hear nobody until you press **Join the band**, which takes its place.',
+            'As on a real radio, you transmit where your dial is. Tune while you are on the band and your signal moves with you: everyone sees and hears you on the new frequency. While you are transmitting (the key is down, your over is still running, or an RTTY message is still going out) the main dial, the step keys, the scope drag and the wheel are locked, the TX lamp is lit and the TX LOCK lamp lights; it flashes if you try to tune. A moment after your over ends, you can tune again.',
+            { t: 'fig', src: 'air-phone-heard.png', n: 17, cls: 'tiny', caption: 'On a phone, under the handheld: a station calling CQ, found on the scope and tuned to, appears in Heard with Answer.' },
           ],
         },
         {
           title: 'Your key, and over-to-over',
           blocks: [
-            { t: 'fig', src: 'your-key.png', n: 15, caption: 'Your key during a contact: the turn lamp, the “your over” badge, and the armed pad.' },
-            'The **Your key** panel is armed by Call CQ or Answer. Everyone on the band hears what you send; your contact hears it over the direct channel. The pad takes the same keys, mouse buttons and paddle as the Send tab, in the key type and iambic mode you set there.',
+            { t: 'fig', src: 'your-key.png', n: 18, caption: 'Your key during a contact: the turn lamp, the “your over” badge, and the armed pad.' },
+            'The **Your key** panel under the radio is armed by Call CQ or Answer. Everyone on the band hears what you send; your contact hears it over the direct channel. The pad takes the same keys, mouse buttons and paddle as the Send tab, in the key type and iambic mode you set there.',
             'Contacts are **over to over**. A fifth of a second or more of buffering makes true break-in impossible, so the application holds your key while the other station is sending and for two and a half seconds after their last element. The pad turns amber and says **“Their over”**, and the lamp beside it shows whose over it is. Keying during the hold makes no sound and sends nothing; that is not a fault, it is the other station still sending. When the hold lifts the pad reads “Ready — key now” and the badge reads “your over”.',
-            { t: 'fig', src: 'pad-their-over.png', n: 16, caption: 'The pad while the other station is sending.' },
+            { t: 'fig', src: 'pad-their-over.png', n: 19, caption: 'The pad while the other station is sending.' },
             { t: 'h3', text: 'On a phone or tablet' },
             { t: 'figrow', figs: [
               { src: 'touch-pad.png', caption: 'The touch paddle: left half dit, right half dah.' },
@@ -571,13 +609,13 @@ export default {
             'Each side holds what arrives for about **200 ms** before sounding it, which is what lets the timing be rebuilt exactly and gives late packets time to arrive. When one is still late, it is played the moment it comes — never thrown away, because a missing element would sound like a sending error — and the delay is grown so the ones behind it are on time. Between overs the delay shrinks back if it can. On a good connection it stays at 200 ms; on a phone on wifi it may settle at half a second or more, and the first over of a contact will sound rough while it learns.',
             { t: 'note', label: 'Measured', text: 'On a wired connection, on home wifi, and between countries, the elements arrive exactly as sent — no error at all. On hotel wifi and on a phone they often do not arrive in time, and the application works around it as described. The link line in Heard shows you which case you are in. You should never be practising against a fist that the connection wrecked in transit.' },
             { t: 'h3', text: 'Phones, screen locks and reconnecting' },
-            'Phones drop the connection to the server when the screen locks or you switch apps. When you come back the application reconnects at once, puts you back on your frequency, and ends any contact you were in — the other station has been told you left — so just call or answer again. If the Band lamp says “reconnecting”, wait for “on the band” before keying. The application checks the connection every fifteen seconds and reconnects by itself if the server has gone quiet, so a station that has really gone disappears from everyone’s band within about half a minute.',
+            'Phones drop the connection to the server when the screen locks or you switch apps. When you come back the application reconnects at once, puts you back on your frequency, and ends any contact you were in — the other station has been told you left — so just call or answer again. If the BAND reading in the display says “reconnecting”, wait for “on the band” before keying. The application checks the connection every fifteen seconds and reconnects by itself if the server has gone quiet, so a station that has really gone disappears from everyone’s band within about half a minute.',
           ],
         },
         {
           title: 'Your log, RST and ADIF export',
           blocks: [
-            { t: 'fig', src: 'log.png', n: 17, caption: 'Your log with one contact: date, the other station, frequency, duration, and the three exchange boxes.' },
+            { t: 'fig', src: 'log.png', n: 20, caption: 'Your log with one contact: date, the other station, frequency, duration, and the three exchange boxes.' },
             'Both sides get the contact in their log automatically the moment it ends; **Your log** lists them, newest first. Each row has three boxes for the exchange: the **RST you sent**, the **RST you received**, and a **note**. Type `5NN` or `599`, either is accepted; the value is saved when you leave the box. These are your own account of the contact; the other station keeps theirs.',
             '**Export ADIF** downloads a file every logging program imports — one record per contact with the other station’s callsign, date and time in UTC, frequency, band, mode, and the RST and note if you wrote them. **Refresh** reloads the list from the server.',
             { t: 'note', text: 'Two things are deliberate. A contact with a training identifier stays in your log but is never exported, because A0 is not a callsign and no logging program should be handed it as one. And every exported record says in its comment that it was a practice contact on this virtual band, not an on-air QSO, so a log merged with your real one still tells the truth about each row. Contacts with an unconfirmed callsign are likewise withheld until it is confirmed.' },
@@ -587,13 +625,13 @@ export default {
           title: 'Reporting a problem with another station',
           blocks: [
             'An administrator can monitor an active contact and can mute or remove a member. You can report abuse from inside a contact without leaving it first: **Report** on a station’s row asks what happened and sends it to the administrators together with a transcript of what that station sent, decoded by your browser as a machine would copy it. Nothing you sent is included, and no transcript is kept or shown at any other time — copying by ear is the point.',
-            'If an administrator has muted you, the You lamp and the key pad say so: “You are muted and cannot transmit at the moment.” A mute lasts 24 hours unless an administrator lifts it earlier.',
+            'If an administrator has muted you, the key pad says so: “You are muted and cannot transmit at the moment.” A mute lasts 24 hours unless an administrator lifts it earlier.',
           ],
         },
         {
           title: 'For administrators',
           blocks: [
-            { t: 'fig', src: 'admin-top.png', n: 19, caption: 'The ADMIN tab: members with callsigns awaiting confirmation first, then everyone else, then the deleted accounts folded away, then reports.' },
+            { t: 'fig', src: 'admin-top.png', n: 21, caption: 'The ADMIN tab: members with callsigns awaiting confirmation first, then everyone else, then the deleted accounts folded away, then reports, then the list of pictures sent.' },
             'A member whose role is administrator sees an extra tab, **ADMIN**, at the end of the tab bar. It appears when such a member signs in on the On air tab and goes again when they sign out; no other member ever sees it. It carries an administrator’s four actions and nothing more:',
             { t: 'kv', items: [
               ['Confirm / Withdraw', 'Confirm a claimed callsign as the member’s own, or withdraw the confirmation. Members waiting on you are listed first and marked.'],
@@ -612,9 +650,118 @@ export default {
     },
     // ------------------------------------------------------------------ 8
     {
+      title: 'The Digital tab — digital modes',
+      intro: [
+        'RTTY is the first digital mode, and it is ready in this version (0.16.0). PSK31, Feld Hell, SSTV and FT8 follow one at a time in later versions, in that order. All of them live on the Digital tab. A mode appears there only when it is ready; until then it is not shown at all, so nothing on screen promises what is missing. Your Morse course is not affected by anything on this tab.',
+        { t: 'note', text: 'The digital modes record your **progress only**. There are no certificates for them.' },
+      ],
+      sections: [
+        {
+          title: 'How the digital modes work here',
+          blocks: [
+            'The On air tab never sends sound between members, only the movements of each key, and every browser makes the tone itself. The digital modes keep that rule. What travels is the content: the characters you type, an FT8 message, the lines of a picture. The receiving browser turns it into the real signal, adds the band’s noise and fading, and decodes what it hears. So the copy you see is the copy a real decoder would give at that signal strength.',
+            'Each mode has its own part of the band, as on a real one: the narrow digital segment from **7 040 to 7 050 kHz** for RTTY, PSK31 and Feld Hell, the FT8 window above **7 074 kHz**, and SSTV around **7 165 kHz**. Signals now have a width, so whether a spot is clear depends on both your mode and what is already there.',
+          ],
+        },
+        {
+          title: 'Clock check',
+          blocks: [
+            'FT8 sends in 15-second periods that start on the clock. A station whose clock is more than a second or two out is not decoded by anyone, however strong its signal. **Check my clock** asks the server for its time five times, keeps the quickest answer, and tells you how far your clock is fast or slow.',
+            { t: 'kv', items: [
+              ['Good', 'Within half a second. Close enough for FT8.'],
+              ['Usable', 'Within a second, but close to the limit.'],
+              ['Too far out', 'Set your computer or phone to set its time automatically, then check again.'],
+            ] },
+            { t: 'fig', src: 'digital-clock.png', n: 22, caption: 'The top of the Digital tab: the introduction, and the clock check after **Check my clock**.' },
+          ],
+        },
+        {
+          title: 'Common skills',
+          blocks: [
+            'Three exercises that every digital mode needs before its own skills. Each round is kept on the Progress tab.',
+            { t: 'fig', src: 'digital-skills.png', n: 23, caption: 'The three common-skills lessons: choosing a clear spot, clicking onto the trace, and setting the audio drive.' },
+            { t: 'h3', text: 'Choose a clear spot' },
+            'The digital segment is shown with a few stations on it, each drawn at its real width. You are told which mode you want to call CQ in; click where you would put your signal. **New band** sets up another one. A spot is clear when your signal fits inside the segment and keeps enough distance from every neighbour for both widths. If it is not, the exercise says why and shows the nearest clear spot.',
+            { t: 'h3', text: 'Click onto the trace' },
+            'A PSK31 station that is on the air but not sending any text is idle. On the waterfall it shows as two thin, steady lines close together. Find such a signal and click exactly between the two lines. **New signal** puts another one somewhere else. Within 10 Hz is on it; within 30 Hz is close enough for a decoder to pull in, but not where you should aim.',
+            { t: 'h3', text: 'Audio drive' },
+            'Set the drive so the output is strong but never reaches full scale, then press **Transmit**. Below 40% of full scale the signal is clean but weak. At full scale the transmitter starts to clip, and the signal splatters over its neighbours. **IMD** measures that splatter: −25 dB or better is clean.',
+          ],
+        },
+        {
+          title: 'Practice station',
+          blocks: [
+            'The practice station appears with the first mode. Choose the **Mode** and the **Signal** strength, type in the transmit box or press a macro, and press **Send**. You hear the signal, see it on the waterfall at its real width, and read the copy in the receive pane as a distant station would decode it.',
+            { t: 'kv', items: [
+              ['Macros', '**CQ**, **Answer**, **Report** and **73** fill in your callsign, **Their call** and the **Report**. A field left empty stays visible in angle brackets, so nothing is sent with a gap in it.'],
+              ['Robot station', '“Robot calls CQ, you answer”: press **Start the contact** and answer its CQ. “You call CQ, robot answers”: send your CQ and it comes back to you. It works the same short contact as the QSO tab, written as keyboard operators write it.'],
+              ['Sending', '<kbd>Ctrl</kbd>+<kbd>Enter</kbd> (<kbd>⌘</kbd>+<kbd>Enter</kbd> on a Mac) sends. **Stop** ends the transmission at once, and **Clear** empties the receive pane.'],
+            ] },
+            'What the four macros send, with A65XY working G4ABC:',
+            { t: 'pre', lines: [
+              'CQ CQ CQ DE A65XY A65XY A65XY PSE K',
+              '#      CQ: calling anyone at all.',
+              'A65XY DE G4ABC G4ABC KN',
+              '#      Answer: their call first, then yours.',
+              'G4ABC DE A65XY TNX FER CALL UR 599 599 BTU G4ABC DE A65XY KN',
+              '#      Report: thanks, the report twice, back to you.',
+              'G4ABC DE A65XY TNX FER QSO 73 G4ABC DE A65XY SK',
+              '#      73: the sign-off. SK ends the contact.',
+            ] },
+          ],
+        },
+        {
+          title: 'RTTY',
+          blocks: [
+            { t: 'h3', text: 'RTTY in the real world' },
+            'RTTY (radioteletype) is the oldest digital mode on the amateur bands and still the busiest in contests. The transmitter sends one of two tones at any moment: **Mark**, the higher, and **Space**, the lower, 170 Hz apart (the **Shift**). Each character is five bits of the ITA2 code, often called Baudot, framed by a start bit and one and a half stop bits, at 45.45 baud: about six characters a second, or 60 words a minute.',
+            'Five bits give only 32 codes, so letters and figures share them. Two of the codes switch sets: **LTRS** (letters) and **FIGS** (figures and punctuation). Most decoders go back to letters after every space (**Unshift on space**), so a sender repeats FIGS after a space before more figures. A station whose Mark and Space are the wrong way round prints nonsense until the receiver presses **Reverse**.',
+            'Because the signal is always one tone or the other, there is no pause in the carrier while a station transmits. Amateurs therefore run RTTY at reduced power, often about half of the transceiver\u2019s rating, to keep the final amplifier cool.',
+            { t: 'h3', text: 'What you need on the air' },
+            { t: 'kv', items: [
+              ['Transceiver', 'An HF SSB transceiver. On the amateur bands RTTY is usually sent with the radio on LSB. Many current transceivers, such as the Icom IC-7300 or the Yaesu FT-710, also decode RTTY on their own screen, which is enough to listen without a computer.'],
+              ['Interface', 'Most modern radios have a USB socket that carries audio both ways, so the computer\u2019s RTTY program sends and hears tones through it (AFSK). Older radios use a sound-card interface, such as the Yaesu SCU-17 or a RigBlaster; some radios also take a direct FSK keying line.'],
+              ['Software', 'An RTTY program on the computer decodes the tones and shows a tuning indicator. Free programs such as fldigi, MMTTY and MultiPSK are widely used; contest loggers such as N1MM Logger drive them. To listen before you own a radio, a WebSDR on the internet and a decoder that runs in the browser, such as HB9HIT\u2019s Digital Radio Signal Decoder, show real RTTY and print it.'],
+              ['Antenna', 'The antenna you already use on that band. RTTY needs nothing special, only a transmitter happy with a continuous carrier.'],
+            ] },
+            { t: 'note', text: 'The trainer puts RTTY in 7 040–7 050 kHz, the narrow digital segment of its 40 m plan. On the air, follow the band plan of your own region.' },
+            { t: 'h3', text: 'Listening to real RTTY' },
+            'You can watch and read real RTTY before you own a radio. A WebSDR is a receiver on the internet that anyone can tune from a browser; set it to USB a little below an RTTY station and the two tones fall in the audio. A decoder in a second browser tab, listening to that audio, draws the waterfall and prints the text. The pictures below follow the German weather service (DWD), which sends weather reports in RTTY around the clock on 10 100.8 kHz. It is a commercial station, so its settings differ from amateur RTTY: 50 baud and a 450 Hz shift, where amateurs use 45.45 baud and 170 Hz.',
+            { t: 'fig', src: 'rtty-twente-websdr.png', n: 24, caption: 'The University of Twente WebSDR (PI4THT, `http://websdr.ewi.utwente.nl:8901/`) tuned to 10 098.8 kHz USB. The DWD signal on 10 100.8 kHz lands near 2 000 Hz in the audio. Screenshot by the author.' },
+            { t: 'figrow', figs: [
+              { src: 'rtty-dwd-waterfall.png', n: 25, caption: 'The same signal in HB9HIT’s Digital Radio Signal Decoder: two steady lines, marked **M** (Mark) and **S** (Space), about 450 Hz apart. Screenshot by the author.' },
+              { src: 'rtty-dwd-decoder-text.png', n: 26, caption: 'The decoder’s copy of the DWD weather report, at 50 baud, 450 Hz shift, with Unshift on space. Screenshot by the author.' },
+            ] },
+            { t: 'h3', text: 'RTTY in the trainer' },
+            'On the Digital tab RTTY appears in three places. In the **Practice station**, choose **Mode** RTTY to send to yourself or work a robot station. The **RTTY** panel holds three lessons, each kept on the Progress tab:',
+            { t: 'kv', items: [
+              ['Tune the signal', 'A station calls off your frequency. The tuning indicator shows its two tones and the decoder\u2019s two amber marks. Move the **Receive frequency** until the peaks sit on the marks, press **Listen**, then **Check**. Within 15 Hz the decoder copies.'],
+              ['Normal or reversed', 'Press **Listen**, watch the copy, then press **Normal** or **Reversed**. The answer shows what the decoder prints with Reverse set right.'],
+              ['Copy a contest exchange', 'A station sends your call, 599 and its serial number twice, then its own call, through noise. Log **Their call** and **Serial**, then press **Log it**.'],
+            ] },
+            { t: 'fig', src: 'rtty-lessons.png', n: 27, caption: 'The RTTY lessons: the tuning indicator with the decoder\u2019s two marks, then Normal or reversed, then Copy a contest exchange.' },
+            { t: 'h3', text: 'RTTY on the air' },
+            'On the **On air** tab, press **RTTY** among the MODE keys on the radio. The radio keeps your frequency; tune into the RTTY part of the band, **7 040 to 7 050 kHz**, where the scope zooms in so the two tones of each station stand apart. The **Your key** panel under the radio becomes an **RTTY** panel with a transmit box: type, then press **Send** or <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. What you send goes out on your dial frequency, which also puts you on the band there; outside the RTTY segment Send is refused. Everyone on the band receives it, and each receiver builds the signal itself and decodes it as its own radio would, so tune exactly onto a station to copy it.',
+            'Everything you copy on the air — other members, their CQs and the A0WX weather broadcast — prints **in the radio’s display**, the last three lines, as on a real transceiver. Your own text shows in italics. While you send, the meter reads output power (Po) and the TX lamp lights.',
+            { t: 'fig', src: 'rtty-on-air.png', n: 28, caption: 'The desk radio in RTTY, tuned to A0WX on 7 048.50 kHz: 50 Bd and 450 Hz in the status line, the weather bulletin printing in the display, and the two tones on the zoomed waterfall with the flat-topped passband under them.' },
+            'The decoder’s speed and shift are the readings in the status line of the display, such as **45.45 Bd · 170 Hz**: tap the Bd reading or the Hz reading to step to the next value. Members send at 45.45 Bd with 170 Hz shift, the amateur standard.',
+            { t: 'h3', text: 'A0WX, the weather broadcast' },
+            'A0WX is a practice station that sends weather reports in RTTY without a break, as weather stations on the short-wave bands do, and with their settings: **50 Bd and 450 Hz shift**. You can hear it on the Digital tab (the **Weather broadcast** panel) and on the air on **7 048.50 kHz**, near the top of the RTTY segment. Real weather stations are outside the amateur bands; this one is inside so the radio can reach it. It is seen and heard in any mode and decoded in RTTY. When you tune within 150 Hz of it, the decoder sets itself to 50 Bd and 450 Hz, and a line under the radio says so; set it back to 45.45 Bd and 170 Hz to read other members. Leave the band and it goes quiet with everyone else.',
+            'A0WX sends the live weather for the city you choose under **Settings → Weather broadcast** (see 10.3): sky, temperature, humidity, wind, pressure and tomorrow’s forecast. Our server fetches it from Open-Meteo (open-meteo.com, weather data under CC BY 4.0); only the city you chose is sent. The bulletin header gives the time of the observation, in UTC, and it ends with the time it was sent. If the server or Open-Meteo cannot be reached, A0WX sends made-up sea-area practice reports instead; only a live bulletin ends with LIVE DATA FROM OPEN-METEO.COM.',
+            { t: 'note', label: 'Sources', text: 'ITU-T Recommendation S.1 (International Telegraph Alphabet No. 2); ITU-T Recommendations; ARRL, RTTY operating information; WiMo, RTTY and digimodes equipment (`https://www.wimo.com/en/rtty-digimodes`); HB9HIT, Digital Radio Signal Decoder (`https://hb9hit.com/digital-radio-signal-decoder/en/`); University of Twente WebSDR, PI4THT (`http://websdr.ewi.utwente.nl:8901/`); Deutscher Wetterdienst (DWD), RTTY weather broadcasts. See the glossary for the RTTY terms.' },
+          ],
+        },
+        { title: 'PSK31', blocks: [{ t: 'note', text: 'Coming in version 0.17.0.' }] },
+        { title: 'Feld Hell', blocks: [{ t: 'note', text: 'Coming in version 0.18.0.' }] },
+        { title: 'SSTV', blocks: [{ t: 'note', text: 'Coming in versions 0.19.0 (test pictures) and 0.20.0 (your own picture).' }] },
+        { title: 'FT8', blocks: [{ t: 'note', text: 'Coming in versions 0.21.0 and 0.22.0.' }] },
+      ],
+    },
+    // ------------------------------------------------------------------ 9
+    {
       title: 'The Progress tab',
       intro: [
-        { t: 'fig', src: 'progress.png', n: 20, caption: 'Progress: the summary tiles, effective speed over time, the confusion matrix, per-character accuracy and the histories.' },
+        { t: 'fig', src: 'progress.png', n: 29, caption: 'Progress: the summary tiles, effective speed over time, the confusion matrix, per-character accuracy and the histories.' },
       ],
       sections: [
         {
@@ -625,20 +772,20 @@ export default {
               ['Characters unlocked', 'Your course position, out of forty.'],
               ['Best effective speed', 'The highest effective speed at which you completed a session.'],
               ['Effective speed over time', 'A chart of your sessions. Two or more are needed to draw a trend.'],
-              ['Confusion matrix', 'A grid of what was sent (rows) against what you typed (columns). It turns “I keep making mistakes” into “I hear S as H”, which you can actually drill with “My own set”.'],
+              ['Confusion matrix', 'A grid of what was sent (rows) against what you typed (columns). It turns “I keep making mistakes” into “I hear S as H”, which you can actually drill with **My own set**.'],
               ['Per-character accuracy, worst first', 'Each character with how often you copied it right. The top of this list is your next practice set.'],
               ['Session history / Sending history', 'Every receive session and every analysed sending run, with date, lesson, speeds, accuracy, weighting, consistency and latency.'],
             ] },
             '**Sessions CSV** and **Per-character CSV** download the tables for a spreadsheet.',
-            { t: 'note', kind: 'warn', label: 'Where it lives', text: 'Progress lives in this browser, on this device, at this address. It does not follow you to another browser, and clearing your browsing data removes it. Export regularly from Settings — that file is the only backup that exists, unless you have switched on **training records** (chapter 7), in which case a summary of each session is also kept on the server and appears here as **Across your devices**.' },
+            { t: 'note', kind: 'warn', label: 'Where it lives', text: 'Progress lives in this browser, on this device, at this address. It does not follow you to another browser, and clearing your browsing data removes it. Export regularly from Settings — that file is the only backup that exists, unless you have switched on **training records** (chapter 10), in which case a summary of each session is also kept on the server and appears here as **Across your devices**.' },
           ],
         },
       ],
     },
-    // ------------------------------------------------------------------ 9
+    // ------------------------------------------------------------------ 10
     {
       title: 'The Settings tab',
-      intro: [{ t: 'fig', src: 'settings.png', n: 21, caption: 'Settings: audio, key mapping and your data.' }],
+      intro: [{ t: 'fig', src: 'settings.png', n: 30, caption: 'The top of Settings: audio, and the radio interface with a picture of the chosen radio on its background.' }],
       sections: [
         {
           title: 'Audio',
@@ -655,6 +802,23 @@ export default {
           ],
         },
         {
+          title: 'Radio interface',
+          blocks: [
+            'Which radio the On air tab draws (see 7.2), and what stands behind it.',
+            { t: 'kv', items: [
+              ['Radio', '**Desk transceiver** (the default), **Field portable** or **Handheld**. A picture of the chosen radio appears under the choices. On a phone the desk and field radios appear as the handheld.'],
+              ['Background', 'What the radio stands on: **Mid-grey studio** (the default), **Wooden desk**, **White panel** or **RESONIK blue**. A black radio on a dark page is hard to see; the background gives it an edge.'],
+              ['Band conditions', '**Quiet**, **Normal**, **Poor** or **Busy (contest)**: the same choice as the radio’s NOISE switch (see 7.6). It is kept for your next visit.'],
+            ] },
+          ],
+        },
+        {
+          title: 'Weather broadcast',
+          blocks: [
+            'The **City** whose live weather A0WX sends (see 8.5). The line above the search box names it, for example “A0WX reports the weather for **Dubai**, United Arab Emirates.” There are 205 cities: the UAE, Iran with all its provincial capitals, the other Gulf states, the Middle East and neighbours, Europe, the Americas, Asia and Africa. Type a city or a country in the box (“iran” lists every Iranian city), then tap the one you want or pick it with the arrow keys and Enter; or open **Show all 205 cities** to choose from the full list, grouped by region. Only the city you choose is sent to our server, which asks Open-Meteo for it; what you type stays in your browser. If it cannot be reached, A0WX sends practice reports instead.',
+          ],
+        },
+        {
           title: 'Real conditions',
           blocks: [
             'A panel of its own, and one you will not see at first: it appears once you have unlocked ten characters. Fading, static, another station and a hand at the key, at **off**, **mild** or **strong**, with each of the four switchable under that. 3.7 explains what each one does and why practising against them is worth the trouble; this is only where they live.',
@@ -664,7 +828,7 @@ export default {
         {
           title: 'Key mapping',
           blocks: [
-            'The default is the VBand convention: `[` for dit, `]` for dah, and the left and right mouse buttons. **Set dit**, **Set dah** and **Set straight key** each capture whatever you press next — a keyboard key or a mouse button — and <kbd>Escape</kbd> cancels. **Restore VBand defaults** puts the brackets back.',
+            'The default is the VBand convention: <kbd>[</kbd> for dit, <kbd>]</kbd> for dah, and the left and right mouse buttons. **Set dit**, **Set dah** and **Set straight key** each capture whatever you press next — a keyboard key or a mouse button — and <kbd>Escape</kbd> cancels. **Restore VBand defaults** puts the brackets back.',
           ],
         },
         {
@@ -681,7 +845,7 @@ export default {
         {
           title: 'Your account: profile and password',
           blocks: [
-            { t: 'fig', src: 'account.png', n: 18, caption: 'Your account on the Settings tab: profile fields, password change, training records and closing the account.' },
+            { t: 'fig', src: 'account.png', n: 31, caption: 'Your account on the Settings tab: profile fields, password change, training records and closing the account.' },
             'Your **profile** — QTH, grid square, rig, antenna, licence, preferred sidetone and target speed — lives under **Your account** on the **Settings** tab. It is the one place these are kept: the sidetone you save there becomes the sidetone this browser uses; the QSO tab’s robot addresses you by your own callsign or training identifier once you have signed in. On the band, whatever you filled in is shown under your callsign to anyone who can hear you, as you would send it in the exchange. Leave a field blank and nothing is shown. Press **Save profile** when done.',
             'To **change your password**, give the current one and a new one of at least ten characters, then press **Change password**. Changing or resetting it signs out every other device you were signed in on. **Sign out** at the very bottom leaves the band and forgets your session on this device.',
           ],
@@ -704,7 +868,7 @@ export default {
         },
       ],
     },
-    // ------------------------------------------------------------------ 10
+    // ------------------------------------------------------------------ 11
     {
       title: 'Operating reference',
       sections: [
@@ -749,20 +913,20 @@ export default {
           title: 'Keyboard shortcuts',
           blocks: [
             { t: 'table', head: ['Where', 'Key', 'Does'], mono: [1], rows: [
-              ['Anywhere the key is armed', '[  /  ]', 'Dit / dah (paddle) — the VBand convention'],
+              ['Anywhere the key is armed', '<kbd>[</kbd> / <kbd>]</kbd>', 'Dit / dah (paddle) — the VBand convention'],
               ['Anywhere the key is armed', 'Left / right mouse button', 'Dit / dah'],
-              ['Receive, QSO (typing)', 'Enter', 'Submit your copy or your reply'],
-              ['On air: readout or knob', '↑ ↓ ← →', 'Tune 10 Hz'],
-              ['On air: readout or knob', 'Shift + arrows', 'Tune 100 Hz'],
-              ['On air: readout or knob', 'Page Up / Page Down', 'Tune 1 kHz'],
-              ['On air: knob', 'Mouse wheel', 'Tune 10 Hz per notch (Shift: 100 Hz)'],
-              ['Settings: key mapping', 'Escape', 'Cancel a capture'],
+              ['Receive, QSO (typing)', '<kbd>Enter</kbd>', 'Submit your copy or your reply'],
+              ['On air: readout or knob', '<kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd>', 'Tune 10 Hz'],
+              ['On air: readout or knob', '<kbd>Shift</kbd> + arrows', 'Tune 100 Hz'],
+              ['On air: readout or knob', '<kbd>Page Up</kbd> / <kbd>Page Down</kbd>', 'Tune 1 kHz'],
+              ['On air: knob', 'Mouse wheel', 'Tune 10 Hz per notch (<kbd>Shift</kbd>: 100 Hz)'],
+              ['Settings: key mapping', '<kbd>Escape</kbd>', 'Cancel a capture'],
             ] },
           ],
         },
       ],
     },
-    // ------------------------------------------------------------------ 11
+    // ------------------------------------------------------------------ 12
     {
       title: 'When something is not working',
       sections: [
@@ -779,9 +943,9 @@ export default {
           title: 'Keys and paddles',
           blocks: [
             { t: 'h4', text: 'The paddle does nothing' },
-            'Press `[` on your keyboard. If that makes a tone, the application is fine and the problem lies between the paddle and the computer — check the adaptor is enabled in whatever remapping utility you use. If `[` does nothing either, check you pressed **Arm the key** and then clicked the keying area so that it has keyboard focus.',
+            'Press <kbd>[</kbd> on your keyboard. If that makes a tone, the application is fine and the problem lies between the paddle and the computer — check the adaptor is enabled in whatever remapping utility you use. If <kbd>[</kbd> does nothing either, check you pressed **Arm the key** and then clicked the keying area so that it has keyboard focus.',
             { t: 'h4', text: 'On the band, my key makes no sound' },
-            'Look at the pad. If it is amber and reads “Their over”, the other station is still sending or has just stopped, and the two-and-a-half-second hold is in force — wait. If the You lamp says you are muted, an administrator has muted you. If the Band lamp says “reconnecting”, wait for “on the band”.',
+            'Look at the pad. If it is amber and reads “Their over”, the other station is still sending or has just stopped, and the two-and-a-half-second hold is in force — wait. If the key pad says you are muted, an administrator has muted you. If the BAND reading in the display says “reconnecting”, wait for “on the band”.',
           ],
         },
         {
@@ -800,9 +964,9 @@ export default {
             { t: 'h4', text: '“Cannot reach the server”' },
             'The On air tab says this, with a **Retry** button, when the server does not answer at all — it is down, or you are offline. You are still signed in and nothing has been lost; press **Retry** when you think it is back. Every other tab works without the server, so practice carries on regardless.',
             { t: 'h4', text: 'I cannot hear the other station' },
-            'Check three things in order. Is their callsign amber on the scope — if grey, they are outside your receiver’s reach: press Zero-beat or Tune to. Are you on the band — the Band lamp must read “on the band”. Has the other station been muted or left — the Heard list will not show a station that is not there.',
+            'Check four things in order. Is the radio switched on — POWER lit and the display bright. Is their callsign amber on the scope — if grey, they are outside your receiver’s reach: press Zero-beat or Tune to. Are you on the band — the BAND reading in the display must say “on the band”. Has the other station been muted or left — the Heard list will not show a station that is not there. And check AF GAIN is not at MIN.',
             { t: 'h4', text: '“could not connect”' },
-            'That is the network between you and the server, never your sending — and the Contact lamp says so in words. Try again; if it persists, one of you is on a network that blocks the connection (some hotel and office networks do). The link line under the station shows how the connection is behaving.',
+            'That is the network between you and the server, never your sending — and the Contact badge under the radio says so in words. Try again; if it persists, one of you is on a network that blocks the connection (some hotel and office networks do). The link line under the station shows how the connection is behaving.',
             { t: 'h4', text: 'The other station sounds choppy or late' },
             'Look at the link line: late and missing counts, and the delay in use. Red means the connection, not the operator. Phones on wifi and hotel networks are the usual cause; the application grows its buffer to cope, and the first over will sound rough while it learns.',
             { t: 'h4', text: 'I was in a contact and now it has ended by itself' },
@@ -820,7 +984,7 @@ export default {
         },
       ],
     },
-    // ------------------------------------------------------------------ 12
+    // ------------------------------------------------------------------ 13
     {
       title: 'Glossary',
       sections: [
@@ -830,13 +994,30 @@ export default {
             { t: 'dl', items: GLOSSARY.map((g) => [g.term, g.definition]) },
             { t: 'dl', items: [
               ['Zero-beat', 'Tuning your dial exactly onto another station, so it sounds at your own sidetone pitch. The skill the On air tab teaches.'],
-              ['Passband', 'The slice of the band your receiver filter lets through, shown as the lighter strip either side of your dial on the scope.'],
+              ['Passband', 'The slice of the band your receiver filter lets through, shown as the yellow outline under the waterfall, centred on your dial.'],
               ['Waterfall', 'The scrolling picture of the band over time under the spectrum: bright where a signal is keying, dark where there is only noise.'],
               ['Training identifier', 'An A0 identifier issued to a member without a licence, so that copying it is the same exercise as a callsign. Never a real callsign; never exported.'],
               ['Over', 'One station’s turn to transmit. Contacts on the band are over to over: your key is held while the other station sends.'],
               ['ADIF', 'Amateur Data Interchange Format — the plain-text log format every logging program imports.'],
               ['Pile-up', 'Several stations on or near one frequency. The scope labels the strongest two and counts the rest.'],
             ] },
+            { t: 'h3', text: 'RTTY' },
+            { t: 'dl', items: [
+              ['RTTY (radioteletype)', 'Sending text over radio by a digital telegraph method: two tones, five-bit characters.'],
+              ['Mark', 'One of the two states of the frequency-shift-keyed (FSK) signal; by the usual RTTY convention the higher radio frequency.'],
+              ['Space', 'The other state of the FSK signal; by the usual RTTY convention the lower radio frequency.'],
+              ['Shift', 'The frequency difference between mark and space; in amateur RTTY usually 170 Hz.'],
+              ['Baud rate', 'The number of symbols sent each second; amateur RTTY runs at 45.45 baud.'],
+              ['ITA2 (Baudot) code', 'International Telegraph Alphabet No. 2: the five-bit code for letters, figures and signs (ITU-T S.1).'],
+              ['Letters shift (LTRS)', 'The code that selects the set of letters for encoding and decoding.'],
+              ['Figures shift (FIGS)', 'The code that selects the set of figures and punctuation.'],
+              ['Unshift on space', 'The decoder goes back to letters by itself after it receives a space.'],
+              ['Reverse', 'Swapping mark and space, to correct the polarity of a received signal.'],
+              ['Tuning indicator', 'A display for tuning exactly and for seeing both states of the signal apart.'],
+              ['Diddle', 'Extra characters sent while there is nothing to type, to keep the link in step.'],
+              ['Contest exchange', 'The information stations exchange in a contest, such as a signal report and a serial number.'],
+            ] },
+            { t: 'note', label: 'Sources', text: 'Sources for the RTTY terms: ITU-T Recommendation S.1, International Telegraph Alphabet No. 2; ITU-T Recommendations; ARRL, RTTY operating information. `https://www.itu.int/rec/T-REC-S.1`, `https://www.itu.int/rec/T-REC`, `https://www.arrl.org/`' },
           ],
         },
       ],

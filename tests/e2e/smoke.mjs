@@ -80,7 +80,7 @@ try {
   // that is hidden unless an administrator is signed in. innerText falls
   // back to textContent for an element that is not rendered, so a hidden
   // tab would otherwise be counted as shown.
-  const TABS = ['Receive', 'Send', 'QSO', 'On air', 'Progress', 'Settings', 'Help'];
+  const TABS = ['Receive', 'Send', 'QSO', 'On air', 'Digital', 'Progress', 'Settings', 'Help'];
   const tabs = await page.locator('nav.tabs button:visible').allInnerTexts();
   check('app boots with the expected tabs', JSON.stringify(tabs) === JSON.stringify(TABS), tabs.join(', '));
   check('the ADMIN tab is not shown to a browser that is not signed in',

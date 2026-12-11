@@ -11,6 +11,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
 import type { Role } from '../../src/core/signalling';
+import { isModeId, type ModeId } from '../../src/core/modes';
 
 export interface Member {
   id: number;
@@ -149,6 +150,21 @@ export interface TrainingSession {
   unlockedCount: number;
   /** What the session was worked against: 'off', 'mild' or 'strong' (A39). */
   conditions: string;
+  /** A60: the mode the session trained. Absent means CW. */
+  mode?: ModeId;
+}
+
+/**
+ * A60: one picture a member sent of their own over SSTV. The picture itself
+ * went member to member and never reached the server; this is the record the
+ * administrator sees, and all that is kept.
+ */
+export interface PictureRecord {
+  id: number;
+  memberId: number;
+  fileName: string;
+  size: number;
+  sentAt: Date;
 }
 
 /** Per character within one session. No keystrokes, by design. */
@@ -203,6 +219,13 @@ export interface TrainingReport {
    */
   unlocked: number;
   weights: Record<string, number>;
+  /**
+   * A60: the per-character rollup for each digital mode trained, apart from
+   * CW's. `characters` and `unlocked` above are CW's alone, as they always
+   * were, so a digital reading course never moves the Koch position or
+   * colours the CW charts.
+   */
+  byMode: Partial<Record<ModeId, TrainingCharacter[]>>;
   /**
    * The series in progress, if the member has one: the most recently
    * touched, since a member drilling in two places is unusual and the one
@@ -304,6 +327,10 @@ export interface Store {
 
   addReport(r: Omit<Report, 'id' | 'createdAt' | 'resolved' | 'resolvedBy'>): Promise<number>;
   listReports(): Promise<Report[]>;
+  /** A60: the record of a picture a member sent; never the picture. */
+  recordPicture(memberId: number, fileName: string, size: number): Promise<void>;
+  /** A60: newest first. */
+  listPictures(limit?: number): Promise<PictureRecord[]>;
   resolveReport(id: number, adminId: number): Promise<boolean>;
   logModeration(adminId: number, memberId: number, action: string, reason: string): Promise<void>;
 
@@ -383,6 +410,7 @@ export class MemoryStore implements Store {
     // was typed, and the notice says the account is emptied, so take them.
     this.exams = this.exams.filter((e) => e.memberId !== id);
     this.certificates = this.certificates.filter((c) => c.memberId !== id);
+    this.pictures = this.pictures.filter((p) => p.memberId !== id);
     // Same reason, and the one most easily forgotten: the notice tells a
     // member that closing the account removes their practice history, and
     // the cascade above will not do it.
@@ -430,9 +458,13 @@ export class MemoryStore implements Store {
   }
   async trainingReport(memberId: number): Promise<TrainingReport> {
     const mine = [...this.training.values()].filter((t) => t.memberId === memberId);
-    const sessions = mine.map((t) => t.session).sort((a, b) => a.endedAt.getTime() - b.endedAt.getTime());
-    const rolled = new Map<string, TrainingCharacter>();
+    const sessions = mine.map((t) => ({ ...t.session, mode: t.session.mode ?? 'cw' }))
+      .sort((a, b) => a.endedAt.getTime() - b.endedAt.getTime());
+    const rolledBy = new Map<ModeId, Map<string, TrainingCharacter>>();
     for (const t of mine) {
+      const mode = t.session.mode ?? 'cw';
+      const rolled = rolledBy.get(mode) ?? new Map<string, TrainingCharacter>();
+      rolledBy.set(mode, rolled);
       for (const c of t.characters) {
         const got = rolled.get(c.character) ?? { character: c.character, attempted: 0, correct: 0, responseMsTotal: 0 };
         got.attempted += c.attempted;
@@ -441,10 +473,15 @@ export class MemoryStore implements Store {
         rolled.set(c.character, got);
       }
     }
+    const sorted = (m: Map<string, TrainingCharacter> | undefined) =>
+      [...(m ?? new Map<string, TrainingCharacter>()).values()].sort((a, b) => a.character.localeCompare(b.character));
+    const byMode: Partial<Record<ModeId, TrainingCharacter[]>> = {};
+    for (const [mode, rolled] of rolledBy) if (mode !== 'cw') byMode[mode] = sorted(rolled);
     return {
       sessions,
-      characters: [...rolled.values()].sort((a, b) => a.character.localeCompare(b.character)),
-      unlocked: sessions.reduce(
+      characters: sorted(rolledBy.get('cw')),
+      byMode,
+      unlocked: sessions.filter((x) => x.mode === 'cw').reduce(
         (max, x) => Math.max(max, x.unlockedCount),
         this.position.get(memberId) ?? 0,
       ),
@@ -514,6 +551,7 @@ export class MemoryStore implements Store {
   private certificates: Certificate[] = [];
   /** Keyed `<memberId>:<sessionId>`, which is the primary key the table uses. */
   private training = new Map<string, { memberId: number; session: TrainingSession; characters: TrainingCharacter[] }>();
+  private pictures: PictureRecord[] = [];
   private weights = new Map<number, Record<string, number>>();
   /** Course position as last reported by the member's own device (A40). */
   private position = new Map<number, number>();
@@ -586,6 +624,13 @@ export class MemoryStore implements Store {
     return id;
   }
   async listReports(): Promise<Report[]> { return this.reports.map((r) => ({ ...r })); }
+  async recordPicture(memberId: number, fileName: string, size: number): Promise<void> {
+    this.pictures.push({ id: this.nextId++, memberId, fileName, size, sentAt: new Date() });
+  }
+  async listPictures(limit = 500): Promise<PictureRecord[]> {
+    return [...this.pictures].sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime() || b.id - a.id)
+      .slice(0, limit).map((p) => ({ ...p }));
+  }
   async resolveReport(id: number, adminId: number): Promise<boolean> {
     const r = this.reports.find((x) => x.id === id);
     if (!r || r.resolved) return false;
@@ -755,6 +800,8 @@ export class PgStore implements Store {
     // Tombstone, not DELETE, so the cascade on these never fires by itself.
     await this.pool.query('DELETE FROM certificates WHERE member_id = $1', [id]);
     await this.pool.query('DELETE FROM exams WHERE member_id = $1', [id]);
+    // A60: a file name can say more about a person than they meant it to.
+    await this.pool.query('DELETE FROM picture_transfers WHERE member_id = $1', [id]);
     // Same reason, and the one most easily forgotten: the notice tells a
     // member that closing the account removes their practice history, and
     // ON DELETE CASCADE will not do it while the row is only tombstoned.
@@ -792,13 +839,13 @@ export class PgStore implements Store {
         const ins = await client.query(
           `INSERT INTO training_sessions
              (member_id, session_id, started_at, ended_at, lesson_type,
-              character_wpm, effective_wpm, attempted, correct, unlocked_count, conditions)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+              character_wpm, effective_wpm, attempted, correct, unlocked_count, conditions, mode)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
            ON CONFLICT (member_id, session_id) DO NOTHING`,
           [
             memberId, u.session.sessionId, u.session.startedAt, u.session.endedAt, u.session.lessonType,
             u.session.characterWpm, u.session.effectiveWpm, u.session.attempted, u.session.correct,
-            u.session.unlockedCount, u.session.conditions,
+            u.session.unlockedCount, u.session.conditions, u.session.mode ?? 'cw',
           ],
         );
         if (ins.rowCount === 0) continue; // already held
@@ -877,20 +924,23 @@ export class PgStore implements Store {
     const sessions = await this.pool.query<{
       session_id: string; started_at: Date; ended_at: Date; lesson_type: string;
       character_wpm: number; effective_wpm: number; attempted: number; correct: number;
-      unlocked_count: number; conditions: string;
+      unlocked_count: number; conditions: string; mode: string;
     }>(
       `SELECT session_id, started_at, ended_at, lesson_type, character_wpm, effective_wpm,
-              attempted, correct, unlocked_count, conditions
+              attempted, correct, unlocked_count, conditions, mode
          FROM training_sessions WHERE member_id = $1 ORDER BY ended_at`,
       [memberId],
     );
+    // A60: rolled up per mode, so a digital course never colours CW's charts.
     const chars = await this.pool.query<{
-      character: string; attempted: string; correct: string; response_ms_total: string;
+      mode: string; character: string; attempted: string; correct: string; response_ms_total: string;
     }>(
-      `SELECT character, SUM(attempted) AS attempted, SUM(correct) AS correct,
-              SUM(response_ms_total) AS response_ms_total
-         FROM training_characters WHERE member_id = $1
-        GROUP BY character ORDER BY character`,
+      `SELECT s.mode, c.character, SUM(c.attempted) AS attempted, SUM(c.correct) AS correct,
+              SUM(c.response_ms_total) AS response_ms_total
+         FROM training_characters c
+         JOIN training_sessions s ON s.member_id = c.member_id AND s.session_id = c.session_id
+        WHERE c.member_id = $1
+        GROUP BY s.mode, c.character ORDER BY s.mode, c.character`,
       [memberId],
     );
     const progress = await this.pool.query<{ weights: Record<string, number>; unlocked: number }>(
@@ -915,15 +965,20 @@ export class PgStore implements Store {
         sessionId: r.session_id, startedAt: r.started_at, endedAt: r.ended_at,
         lessonType: r.lesson_type, characterWpm: r.character_wpm, effectiveWpm: r.effective_wpm,
         attempted: r.attempted, correct: r.correct, unlockedCount: r.unlocked_count,
-        conditions: r.conditions,
+        conditions: r.conditions, mode: isModeId(r.mode) ? r.mode : 'cw',
       })),
-      characters: chars.rows.map((r) => ({
-        character: r.character, attempted: Number(r.attempted), correct: Number(r.correct),
-        responseMsTotal: Number(r.response_ms_total),
-      })),
+      characters: chars.rows.filter((r) => r.mode === 'cw').map(characterRow),
+      byMode: chars.rows.filter((r) => r.mode !== 'cw' && isModeId(r.mode)).reduce<Partial<Record<ModeId, TrainingCharacter[]>>>(
+        (acc, r) => {
+          const mode = r.mode as ModeId;
+          (acc[mode] ??= []).push(characterRow(r));
+          return acc;
+        },
+        {},
+      ),
       // MAX, not the latest row: a session drilled on a device that was
-      // behind must not drag the member's position backwards.
-      unlocked: sessions.rows.reduce(
+      // behind must not drag the member's position backwards. CW only (A60).
+      unlocked: sessions.rows.filter((r) => r.mode === 'cw').reduce(
         (max, r) => Math.max(max, r.unlocked_count),
         progress.rows[0]?.unlocked ?? 0,
       ),
@@ -1120,6 +1175,21 @@ export class PgStore implements Store {
     );
     return Number(rows[0]?.id);
   }
+  async recordPicture(memberId: number, fileName: string, size: number): Promise<void> {
+    await this.pool.query(
+      'INSERT INTO picture_transfers (member_id, file_name, size_bytes) VALUES ($1, $2, $3)',
+      [memberId, fileName, size],
+    );
+  }
+  async listPictures(limit = 500): Promise<PictureRecord[]> {
+    const { rows } = await this.pool.query<{ id: string; member_id: string; file_name: string; size_bytes: string; sent_at: Date }>(
+      'SELECT id, member_id, file_name, size_bytes, sent_at FROM picture_transfers ORDER BY sent_at DESC, id DESC LIMIT $1',
+      [limit],
+    );
+    return rows.map((r) => ({
+      id: Number(r.id), memberId: Number(r.member_id), fileName: r.file_name, size: Number(r.size_bytes), sentAt: r.sent_at,
+    }));
+  }
   async listReports(): Promise<Report[]> {
     const { rows } = await this.pool.query<{
       id: string; by_id: string; about_id: string; reason: string; transcript: string; created_at: Date; resolved: boolean;
@@ -1145,4 +1215,12 @@ export class PgStore implements Store {
     );
   }
   async close(): Promise<void> { await this.pool.end(); }
+}
+
+/** A60: one row of the per-mode character rollup. */
+function characterRow(r: { character: string; attempted: string; correct: string; response_ms_total: string }): TrainingCharacter {
+  return {
+    character: r.character, attempted: Number(r.attempted), correct: Number(r.correct),
+    responseMsTotal: Number(r.response_ms_total),
+  };
 }

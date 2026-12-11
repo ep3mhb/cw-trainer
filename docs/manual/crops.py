@@ -11,7 +11,13 @@ S = 'shots/'
 # The administration panel is its own tab since 0.7.3 and no longer runs the
 # height of the On air tab, so crop to the width and to whatever height it is.
 _admin = Image.open(S + 'admin.png')
-_admin.crop((0, 0, min(1920, _admin.width), min(1600, _admin.height))).save(S + 'admin-top.png')
+# 0.16.0: tall enough to keep the Pictures list at the bottom.
+_admin.crop((0, 0, min(1920, _admin.width), min(1760, _admin.height))).save(S + 'admin-top.png')
+# The Digital tab (0.16.0), in two figures: introduction with clock check,
+# then the three common-skills lessons.
+_dig = Image.open(S + 'digital-full.png')
+_dig.crop((220, 350, 2140, 1112)).save(S + 'digital-clock.png')
+_dig.crop((220, 1140, 2140, 3022)).save(S + 'digital-skills.png')
 air = Image.open(S + 'air-contact.png')
 air.crop((220, 1586, 2140, 2116)).save(S + 'heard.png')      # the Heard panel
 air.crop((220, 2156, 2140, 2716)).save(S + 'your-key.png')   # Your key

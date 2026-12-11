@@ -1,0 +1,218 @@
+/* The radios' lettering, bundled so every computer shows the same (SIL Open Font License, see fonts/OFL-*.txt). */
+@font-face { font-family: Inter; font-style: normal; font-weight: 400; font-display: swap; src: url('./fonts/inter-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: Inter; font-style: normal; font-weight: 500; font-display: swap; src: url('./fonts/inter-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: Inter; font-style: normal; font-weight: 600; font-display: swap; src: url('./fonts/inter-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: Inter; font-style: normal; font-weight: 700; font-display: swap; src: url('./fonts/inter-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: Inter; font-style: normal; font-weight: 800; font-display: swap; src: url('./fonts/inter-latin-800-normal.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fonts/jetbrains-mono-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url('./fonts/jetbrains-mono-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 700; font-display: swap; src: url('./fonts/jetbrains-mono-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 800; font-display: swap; src: url('./fonts/jetbrains-mono-latin-800-normal.woff2') format('woff2'); }
+/* App glue for the radio faceplates: scaling, sprites, turning knobs, the scope slot. */
+.rf-wrap { position: relative; width: 100%; overflow: hidden; margin: 0.4rem 0 0.6rem; }
+
+.rf { position: absolute; top: 0; left: 0; transform-origin: 0 0; font-family: Inter, system-ui, sans-serif; }
+.rf-desk .box { position: relative; }
+.rf .rf-spr { position: absolute; max-width: none; height: auto; pointer-events: none; visibility: visible; user-select: none; z-index: 0; }
+.rf .rf-rot { position: absolute; inset: 0; border-radius: 50%; visibility: visible; pointer-events: none; z-index: 1; }
+.rf .rf-dim { position: absolute; left: 60%; top: 22%; width: 20%; height: 20%; border-radius: 50%;
+  background: radial-gradient(circle at 62% 68%, #3a3d42, #101113 72%);
+  box-shadow: inset 0 3px 6px #000, inset 0 -1px 1px #ffffff22, 0 1px 0 #ffffff18; }
+.rf .rf-tick { position: absolute; left: calc(50% - 1.5px); top: 10%; width: 3px; height: 24%; border-radius: 2px; background: #e9e9e6; opacity: 0.85; box-shadow: 0 0 2px #000; }
+.rf .rf-turn { cursor: grab; touch-action: none; outline: none; }
+.rf .rf-turn:focus-visible { box-shadow: 0 0 0 3px #ffb54599; border-radius: 50%; }
+.rf .rf-turn:active { cursor: grabbing; }
+.rf button, .rf [role="button"] { cursor: pointer; }
+/* No opacity on keys: it flattens their recessed frame and hides the key (see r8 notes). Dim the legend instead. */
+.rf .rf-off { cursor: not-allowed; color: #7d8086 !important; }
+.rf .dim[aria-disabled="true"] { cursor: not-allowed; }
+.rf [hidden] { display: none !important; }
+.rf .rf-mine { opacity: 0.7; font-style: italic; }
+/* The band scope inside the LCD. */
+.rf .rf-slot { position: absolute; inset: 0; }
+.rf-field .rf-slot { position: relative; height: 92px; }
+.rf .rf-slot .band-scope { height: 100%; margin: 0; border: 0; border-radius: 0; }
+.rf-field .rf-slot .band-scope { filter: grayscale(1) invert(0.92) sepia(0.55) contrast(1.1); background: none; }
+.rf-desk.night .rf-slot .band-scope { filter: brightness(0.85); }
+/* The flash when a turn of the dial is refused while transmitting. */
+.rf-flash .txlock, .rf-flash .locklamp b { animation: rf-flash 0.4s 3; }
+@keyframes rf-flash { 50% { opacity: 0.25; } }
+.rf .jack { position: relative; flex-shrink: 0; }
+.rf-field .mic, .rf-field .knobsm { position: relative; }
+/* A turning knob must take the pointer, but the mockup's CSS knob under the sprite stays hidden. */
+.rf.noknob .rf-turn { visibility: visible !important; background: none !important; box-shadow: none !important; border: 0 !important; }
+.rf.noknob .rf-turn::before, .rf.noknob .rf-turn::after { visibility: hidden; }
+.rf.noknob .rf-turn > :not(.rf-spr):not(.rf-rot) { visibility: hidden !important; }
+/* LAMP on = night: the room is dark, the display and meter glow, the LAMP key stays lit (mockups r11, r23). */
+.rf-desk.night .front { background: linear-gradient(180deg, #121316, #08090a) !important; }
+.rf-desk.night .left, .rf-desk.night .below, .rf-desk.night .right > :not(.trio),
+.rf-desk.night .trio > :not(.lampk), .rf-desk.night .bezel .model { filter: brightness(0.4); }
+.rf-desk.night .bezel { box-shadow: 0 0 40px #4aa3ff22, 0 0 0 2px #000; }
+.rf-field.night .t-c { background: #1a1c18 !important; }
+.rf-field.night .brand, .rf-field.night .modes, .rf-field.night .steps, .rf-field.night .ops,
+.rf-field.night .dial, .rf-field.night .bar, .rf-field.night .ops2,
+.rf-field.night .sock > :not(.lampk) { filter: brightness(0.4); }
+.rf-field.night .display .screen, .rf-field.night .meter svg { filter: drop-shadow(0 0 14px #ffcf6a55); }
+/* r15 (Mohammad): a taller display on the desk radio, so the decoder has room; the keys under it move down into the gap. */
+.rf-desk:not(.phone) .bezel { height: 456px !important; }
+/* POWER off: the display goes dark, the meter and every lamp go out, the keys stop answering. Only POWER works. */
+.rf-poweroff .screen > *, .rf-poweroff .lcd > *, .rf-field.rf-poweroff .display .screen > * { visibility: hidden !important; }
+.rf-desk.rf-poweroff .screen { background: #050607 !important; box-shadow: inset 0 0 40px #000 !important; }
+.rf-field.rf-poweroff .display .screen { background: linear-gradient(180deg, #4a4a3c, #3a3a2e) !important; }
+.rf-poweroff .meter svg, .rf-poweroff .ameter svg { filter: brightness(0.35) saturate(0.4); }
+.rf-poweroff .trx .lamp, .rf-poweroff .ops2 .lamp, .rf-poweroff .locklamp b {
+  background: radial-gradient(circle at 40% 35%, #3a3c40, #111) !important; box-shadow: 0 0 0 2px #000 !important; }
+.rf-poweroff .hk .led, .rf-poweroff .k .led, .rf-poweroff .k.lamp .led, .rf-poweroff .withled::after { background: #2a2c2f !important; box-shadow: none !important; }
+.rf-poweroff .hk, .rf-poweroff .k, .rf-poweroff .soft b, .rf-poweroff .modes .k { cursor: default; }
+.rf-poweroff .rf-turn { cursor: default; }
+/* r17 (Mohammad): no version label on the faceplate; it is a small line under the radio instead. */
+.rf-desk .bezel .model { display: none !important; }
+.rf-version { margin: -0.2rem 0 0.4rem; text-align: right; font-size: 0.72rem; color: var(--muted, #8a8f98); letter-spacing: 0.04em; }
+/* r18 (Mohammad: the display shifted while keying). Nothing in the display may change size between RX and TX:
+   the TX chip's border made the status bar 2 px taller, and the meter's legend and reading changed width. */
+.rf-desk .chip { border: 1px solid transparent; line-height: 14px; }
+.rf-desk .chip.tx { border-color: #ff4a2a; }
+.rf-desk .sbar { height: 24px; flex: none; overflow: hidden; }
+.rf-desk .meter > span:first-child { display: inline-block; width: 18px; text-align: center; }
+.rf-desk .meter .val { width: 64px; white-space: nowrap; overflow: hidden; }
+.rf-desk .vfo .f { white-space: nowrap; }
+.rf .scope, .rf .rf-slot, .rf .dec, .rf .lcd .dec { contain: layout; }
+.rf-field .t-c .status { height: 22px; overflow: hidden; }
+/* RTTY decoder speed and shift, set from the display: tap a reading to step it (r18). */
+.rf .rf-set { cursor: pointer; border-bottom: 1px dotted currentColor; padding: 0 1px; }
+.rf .rf-set:hover, .rf .rf-set:focus-visible { outline: none; background: #ffffff22; border-radius: 2px; }
+.rf-field .rf-set:hover { background: #00000018; }
+.rf-field .t-c .status .rf-rate { white-space: nowrap; }
+/* r19: the callsign nameplate (Mohammad: "add the callsign in a nice plate on the radio"). Brushed aluminium,
+   engraved letters, two screws; placed in a free spot on each radio. */
+.rf-plate { position: absolute; z-index: 4; display: flex; align-items: center; justify-content: center; gap: 8px;
+  height: 28px; padding: 0 22px; border-radius: 3px; pointer-events: none;
+  background: repeating-linear-gradient(180deg, #ffffff10 0 1px, transparent 1px 2px),
+    linear-gradient(180deg, #e9ebee 0%, #c5c9cf 45%, #aeb3ba 55%, #d4d7dc 100%);
+  box-shadow: inset 0 1px 0 #ffffffcc, inset 0 -1px 0 #0000004d, 0 0 0 1px #0b0c0e, 0 2px 4px #000c; }
+.rf-plate .rf-pc { font: 800 15px 'JetBrains Mono', ui-monospace, Menlo, monospace; letter-spacing: 0.14em; color: #1d2024;
+  text-shadow: 0 1px 0 #ffffffb0, 0 -1px 0 #00000030; }
+.rf-plate .rf-pn { font: 700 7.5px Inter, system-ui, sans-serif; letter-spacing: 0.18em; color: #7a2a14; text-shadow: 0 1px 0 #ffffff90; }
+.rf-plate .rf-screw { position: absolute; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f4f5f7, #8c9097 60%, #4a4d52);
+  box-shadow: inset 0 0 0 1px #0006, 0 1px 1px #000a; }
+.rf-plate .rf-screw:first-child { left: 7px; } .rf-plate .rf-screw:last-child { right: 7px; }
+.rf-plate .rf-screw::after { content: ""; position: absolute; left: 1px; right: 1px; top: 3.5px; height: 1px; background: #3a3d42; transform: rotate(35deg); }
+.rf-desk:not(.phone) .rf-plate { left: 125px; top: 300px; transform: translateX(-50%); min-width: 160px; }
+.rf-desk.phone .rf-plate { left: 50%; top: 958px; transform: translateX(-50%); min-width: 170px; }
+.rf-desk.phone .fp::after { visibility: hidden; }
+.rf-field .rf-plate { left: 680px; top: 26px; min-width: 200px; }
+
+/* r20 lamp audit (Mohammad: "tx light is not getting on"). The field mockup had no lit TX style. */
+.rf-field .t-c .trx .lamp.tx { background: radial-gradient(circle at 40% 35%, #ffd0c0, #ff3a1a); box-shadow: 0 0 0 2px #000, 0 0 12px #ff3a1a; }
+/* POWER's LED shows power only: lit while the radio is on, on the band or not. */
+.rf-field .t-c .sock .k.pw.rf-ledoff:not(.lampk) .led { background: #1d2a1a; box-shadow: none; }
+/* r20: the desk and field radios in 3D, as in the approved mockups: vented lid seen from a little
+   above (camera about 600 px over the front top edge, 3400 px away), two feet and a floor shadow.
+   The lid sits one corner radius below the top edge, so it fills the rounded corners like an extrusion. */
+.rf.rf-3d.flat { padding: 52px 0 40px; perspective: 3400px; perspective-origin: 50% -560px; }
+.rf-3d .rf-lid { position: absolute; left: 0; right: 0; top: -312px; height: 380px; transform-origin: 50% 100%; transform: rotateX(90deg); pointer-events: none; }
+.rf-3d .rf-lid svg { display: block; width: 100%; height: 100%; }
+.rf-3d .rf-foot { position: absolute; bottom: 24px; width: 150px; height: 18px; border-radius: 0 0 6px 6px; background: linear-gradient(180deg, #0a0a0c, #202226); box-shadow: inset 0 -1px 0 #ffffff1a, 0 6px 10px #0008; pointer-events: none; }
+.rf-3d .rf-floor { position: absolute; left: 1%; right: 1%; bottom: 0; height: 70px; border-radius: 50%; background: radial-gradient(ellipse at 50% 35%, #000c 0, #0006 45%, transparent 72%); filter: blur(6px); pointer-events: none; }
+.rf-3d > .box, .rf-3d > .radio { position: relative; z-index: 1; }
+.rf-field.rf-3d.night .rf-lid, .rf-desk.rf-3d.night .rf-lid { filter: brightness(0.55); }
+/* r22 (Mohammad: "top text faded on frame"): the desk/handheld status line sits above the glass
+   reflection and the bezel shadow, with brighter chips and lettering. */
+.rf-desk .sbar { position: relative; z-index: 6; background: linear-gradient(180deg, #1d2436, #111622); }
+.rf-desk .chip { color: #e4ecfa; background: #2a3652; font-weight: 700; }
+.rf-desk .chip.rx { background: #13702e; color: #eafff0; }
+.rf-desk .chip.mode { background: #3f74e0; color: #fff; }
+.rf-desk .chip.band { background: #1d4d2e; color: #c4ffd4; }
+.rf-desk .chip.tx { background: #a3170a; color: #fff; }
+.rf-desk .sbar .clock { color: #f4f7fc; }
+.rf-desk.night .sbar .chip, .rf-desk.night .sbar .clock { filter: none; }
+.rf-field .t-c .status { color: #1c1910; }
+/* r22: status lines above the glass reflection on the field radio too. */
+.rf-field .t-c .status { position: relative; z-index: 6; }
+/* r22 (Mohammad: "name plate should be more shining"): polished chrome with a bright sheen, bevelled
+   edge and crisply engraved letters. */
+.rf-plate { overflow: hidden;
+  background: repeating-linear-gradient(180deg, #ffffff18 0 1px, transparent 1px 2px),
+    linear-gradient(180deg, #ffffff 0%, #eef1f4 18%, #c3c9d1 48%, #9ea6b0 52%, #d5dae0 78%, #fbfcfd 100%);
+  box-shadow: inset 0 1px 0 #ffffff, inset 0 -1px 1px #00000055, inset 1px 0 0 #ffffff99, inset -1px 0 0 #00000033,
+    0 0 0 1px #3a3e44, 0 0 0 2px #0b0c0e, 0 3px 6px #000d, 0 0 14px #ffffff22; }
+.rf-plate::before { content: ""; position: absolute; inset: -40% -10%; pointer-events: none;
+  background: linear-gradient(105deg, transparent 32%, #ffffff00 38%, #ffffffc8 46%, #ffffff40 52%, transparent 60%); }
+.rf-plate .rf-pc { position: relative; color: #121417; text-shadow: 0 1px 0 #ffffff, 0 -1px 0 #00000059; }
+.rf-plate .rf-pn { position: relative; color: #8a1e0a; text-shadow: 0 1px 0 #ffffffd0; }
+.rf-plate .rf-screw { z-index: 1; background: radial-gradient(circle at 35% 30%, #ffffff, #a8adb4 55%, #50545a); }
+/* r23: the digital bar eases a little instead of jumping (the analog needle has its own spring). */
+@property --v { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+.rf-desk .meter .bar { transition: --v 0.12s ease-out; }
+/* r24 (Mohammad: the field radio grew when RTTY's decode box appeared). In CW the scope takes the
+   decode box's room (55 px box + 8 px margins), so the display, meter and radio keep one size. */
+.rf-field.rf-cw .rf-slot { height: 153px; }
+/* r26: the small knobs turn as one piece: knurled ring ridges and the pointer, about the cap centre. */
+.rf .rf-knurl { position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(#00000059 0 2.2deg, #ffffff26 2.2deg 4.5deg);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 73%, #000 75%, #000 95%, transparent 97%);
+  mask: radial-gradient(circle closest-side, transparent 73%, #000 75%, #000 95%, transparent 97%); }
+.rf .knobsm .rf-tick { top: 16%; height: 19%; }
+/* r26: printed scales for AF GAIN (MIN..MAX sweep) and the NOISE switch positions replace the old
+   all-round tick rings. */
+.rf .rf-scaled::before { display: none !important; }
+.rf .rf-scale { position: absolute; left: 50%; top: 50%; width: 190%; height: 190%; transform: translate(-50%, -50%); pointer-events: none; overflow: visible; visibility: visible; }
+.rf-desk .rf-scale { color: #d4d7dc; }
+.rf-field .rf-scale { color: #e4e2d2; }
+/* The scale is centred on the cap (15 % below the knob's box centre), with room between the two knobs. */
+.rf .rf-scale { top: 65%; }
+.rf-desk .lknobs { gap: 56px !important; }
+.rf-field .t-c .sk:has(> .kw2 > .knobsm[data-k="noise"]) { margin-left: 26px; }
+.rf-field .t-c .sk:has(> .kw2 > .knobsm) > b { margin-top: 10px; }
+.rf-desk .ksm:has(> .kw > .knobsm) > .lab { margin-top: 14px; }
+
+/* r28 (Mohammad): TX LOCK is no longer written on the LCD; the lamps on the body show it (desk TX LOCK lamp,
+   field TX lamp, lit for the whole over while tuning is locked). Hidden, so nothing else moves. */
+.rf .txlock { display: none !important; }
+.rf-field.rf-flash .trx .lamp.tx { animation: rf-flash 0.4s 3; }
+/* r28: MAIN DIAL label a little lower and larger. */
+.rf-desk:not(.phone) .mlab { font-size: 12px !important; letter-spacing: .26em; bottom: -38px !important; }
+/* r29 (Mohammad): the span note over the mode keys is gone; the frequency scale already says where the glass is. */
+.rf [data-r="sl"], .rf-field .scope > .lbl { display: none !important; }
+
+/* r30 (Mohammad): the backdrop behind the radio. studio-grey is the default; the others are the mockup
+   options for a later Settings choice. */
+.rf-stage { border-radius: 14px; padding: 34px 44px 12px; margin: .8rem 0 1rem; box-shadow: 0 10px 30px #0008; }
+.rf-stage > .rf-wrap { margin: 0 !important; }
+.rf-stage[data-bg="studio-grey"] { background: radial-gradient(ellipse 80% 90% at 50% 30%, #9aa0a8 0%, #7b8189 55%, #5c6168 100%); }
+.rf-stage[data-bg="white"] { background: #fbfbfc; box-shadow: inset 0 0 0 1px #e3e5e8, 0 10px 30px #0006; }
+.rf-stage[data-bg="wood"] { background:
+  linear-gradient(180deg, #efe6d8 0%, #e3d6c2 74%, #6b4428 74%, #6b4428 74.4%, transparent 74.4%),
+  repeating-linear-gradient(91deg, #0000 0 7px, #00000014 7px 9px, #0000 9px 23px, #ffffff0d 23px 25px),
+  linear-gradient(180deg, #a36a3c 0%, #8a5631 60%, #734626 100%); }
+/* r31: RESONIK blue, the logo's #1C7ED6 as a calm studio sweep: lighter where the light falls, deeper
+   at the edges, with a soft floor glow under the radio. */
+.rf-stage[data-bg="resonik-blue"] { background:
+  radial-gradient(ellipse 60% 14% at 50% 97%, #0a2c4d99 0%, transparent 70%),
+  radial-gradient(ellipse 80% 90% at 50% 30%, #4a9be3 0%, #1c7ed6 48%, #12599a 100%); }
+@media (max-width: 760px) { .rf-stage { padding: 16px 10px 8px; border-radius: 10px; } }
+/* r35: the reserved message line under the radio. It keeps one message's height empty, so a message
+   coming or going moves nothing (Mohammad: the band-conditions notice pushed the radio down). */
+.rf-notices { min-height: 2.9rem; margin: 0 0 0.4rem; }
+.rf-notices .notice { margin: 0; }
+/* r35 (Mohammad: "RTTY received messages are small"): the decoded copy in larger type, three lines on
+   every radio. faceplate.ts wraps the copy to match (decWidth). The desk label sits above the text. */
+.rf, .rf * { -webkit-user-select: none; user-select: none; }
+.rf-desk:not(.phone) .dec { font-size: 18px !important; line-height: 1.3 !important; padding: 15px 9px 5px !important; }
+.rf-desk:not(.phone) .dec::before { top: 3px !important; font-size: 9px !important; }
+.rf-desk.phone .dec { font-size: 12px !important; line-height: 1.3 !important; }
+.rf-field .t-c .dec { font-size: 15px !important; line-height: 1.28 !important; }
+/* r35/r37: the 2D / 3D badge sits at the top left of the scope, clear of the passband marker at 7.050 and of
+   the A0WX label at the top right. */
+.rf-desk .scope .tl.tr { top: 4px !important; bottom: auto !important; left: 6px !important; right: auto !important; }
+/* r35: the field radio's larger decode text takes 12 px from its RTTY waterfall, so the radio keeps one size. */
+.rf-field:not(.rf-cw) .rf-slot { height: 80px; }
+/* r36 (Mohammad approved the mockup): the field radio's analog meter window is a wide rectangle that the
+   scale fills (330 x 206, the drawing's own shape), centred beside the display; no empty bands. */
+.rf-field:not(.phone) .t-c .meter { align-self: center !important; height: 206px !important; }
+/* r36 (Mohammad: "poweroff dark spot not fully centered"): off, the whole glass goes dark evenly, as an
+   unlit LCD does, not a dark panel inside a cream border. */
+.rf-field.rf-poweroff .t-c .display, .rf-field.rf-poweroff.night .t-c .display { background: linear-gradient(180deg, #4a4a3c, #3a3a2e) !important; }
+.rf-field.rf-poweroff .t-c .display .screen { background: transparent !important; }
+.rf-field.rf-poweroff .t-c .meter, .rf-field.rf-poweroff.night .t-c .meter { background: #6d6956 !important; }

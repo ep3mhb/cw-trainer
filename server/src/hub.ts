@@ -36,6 +36,7 @@ import {
 import { DEFAULT_BAND_PLAN, isClear, snap, type BandPlan, type Station } from '../../src/core/tuning';
 import { exportableAsQso } from '../../src/core/callsign';
 import { SLOW_BUFFER_MS } from '../../src/core/link';
+import { MODES, isClearFor, type ModeId } from '../../src/core/modes';
 import type { Member, Store } from './store';
 import type { Config } from './config';
 import { iceServersFor, mintTurnCredential } from './turn';
@@ -60,6 +61,8 @@ interface Peer {
   member: Member;
   socket: Socket;
   frequencyHz: number | null;
+  /** A60: the mode the member is on; CW until a spot says otherwise. */
+  mode: ModeId;
   calling: boolean;
   transmitting: boolean;
   strength: number;
@@ -121,6 +124,7 @@ export class Hub {
         strength: p.strength, transmitting: p.transmitting, calling: p.calling,
         ...(p.member.verified ? {} : { unconfirmed: true }),
         about,
+        ...(p.mode === 'cw' ? {} : { mode: p.mode }),
       });
     }
     return out.sort((a, b) => a.frequencyHz - b.frequencyHz);
@@ -186,7 +190,7 @@ export class Hub {
     const peer: Peer = {
       id: randomBytes(8).toString('hex'),
       member, socket,
-      frequencyHz: null, calling: false, transmitting: false,
+      frequencyHz: null, mode: 'cw', calling: false, transmitting: false,
       // Assigned here so both ends of a contact agree how strong each other
       // is; a member is a 5-and-something all evening rather than a coin
       // flip per listener.
@@ -212,7 +216,7 @@ export class Hub {
   }
 
   private async handle(peer: Peer, message: ClientMessage): Promise<void> {
-    if (!this.withinRate(peer, message.kind === 'key')) {
+    if (!this.withinRate(peer, message.kind === 'key' || message.kind === 'sym')) {
       peer.tally.rateLimited += 1;
       if (peer.tally.rateLimited === 1 || peer.tally.rateLimited % 100 === 0) {
         this.log(`rate-limited ${peer.member.callsign} (${message.kind}) x${String(peer.tally.rateLimited)}`);
@@ -222,7 +226,8 @@ export class Hub {
     }
 
     const muted = peer.member.mutedUntil !== null && peer.member.mutedUntil.getTime() > this.now();
-    if (muted && (message.kind === 'spot' || message.kind === 'key' || message.kind === 'signal')) {
+    if (muted && (message.kind === 'spot' || message.kind === 'key' || message.kind === 'signal'
+      || message.kind === 'sym' || message.kind === 'picture')) {
       this.send(peer.socket, { kind: 'error', code: 'muted', detail: 'an administrator has muted you' });
       return;
     }
@@ -243,23 +248,35 @@ export class Hub {
           peer.socket.close(4003, 'disabled');
           return;
         }
-        const hz = snap(message.frequencyHz, this.plan);
+        // A60: each mode is held inside its own part of the band. CW keeps
+        // the hub's own plan, which tests may replace.
+        const mode: ModeId = message.mode ?? 'cw';
+        const plan = mode === 'cw' ? this.plan : MODES[mode].segment;
+        const hz = snap(message.frequencyHz, plan);
         // Calling CQ needs a clear spot. Tuning onto someone to ANSWER them is
         // the opposite of that and is always allowed — that is how a contact
         // starts. So the guard applies to callers only, and not against
         // yourself.
         if (message.calling) {
           const others = this.stations().filter((s) => s.id !== peer.id);
-          if (!isClear(hz, others, this.plan)) {
+          // CW against CW keeps tuning.ts's rule exactly; anything involving
+          // a digital mode measures both signals' widths (modes.ts).
+          const clear = mode === 'cw'
+            ? isClear(hz, others.filter((s) => (s.mode ?? 'cw') === 'cw'), plan)
+              && isClearFor(hz, 'cw', others.filter((s) => (s.mode ?? 'cw') !== 'cw')
+                .map((s) => ({ frequencyHz: s.frequencyHz, mode: s.mode ?? 'cw' })))
+            : isClearFor(hz, mode, others.map((s) => ({ frequencyHz: s.frequencyHz, mode: s.mode ?? 'cw' })));
+          if (!clear) {
             this.send(peer.socket, { kind: 'error', code: 'band-full', detail: 'someone is close to that frequency' });
             return;
           }
         }
-        if (peer.frequencyHz === hz && peer.calling === message.calling) return;
+        if (peer.frequencyHz === hz && peer.calling === message.calling && peer.mode === mode) return;
         peer.frequencyHz = hz;
+        peer.mode = mode;
         peer.calling = message.calling;
         peer.tally.spots += 1;
-        this.log(`spot ${peer.member.callsign} ${String(hz)} Hz${message.calling ? ' calling CQ' : ''}`);
+        this.log(`spot ${peer.member.callsign} ${String(hz)} Hz${mode === 'cw' ? '' : ` ${MODES[mode].label}`}${message.calling ? ' calling CQ' : ''}`);
         this.broadcastBand();
         return;
       }
@@ -280,6 +297,33 @@ export class Hub {
           if (other.id !== peer.id) this.send(other.socket, out);
         }
         if (changed) this.broadcastBand();
+        return;
+      }
+
+      case 'sym': {
+        // A60. Heard only on the mode the member is spotted on: an RTTY chunk
+        // from a station sitting in the CW segment is a client out of step,
+        // and is dropped rather than relayed.
+        if (peer.frequencyHz === null || message.mode !== peer.mode) return;
+        peer.tally.keys += 1;
+        const sending = message.end !== true;
+        const changed = peer.transmitting !== sending;
+        peer.transmitting = sending;
+        const out: ServerMessage = {
+          kind: 'symbols', peer: peer.id, seq: message.seq, t: message.t, mode: message.mode, text: message.text,
+          ...(message.end === true ? { end: true as const } : {}),
+        };
+        for (const other of this.peers.values()) {
+          if (other.id !== peer.id) this.send(other.socket, out);
+        }
+        if (changed) this.broadcastBand();
+        return;
+      }
+
+      case 'picture': {
+        // A60: the record only. The picture went member to member.
+        await this.store.recordPicture(peer.member.id, message.fileName, message.size);
+        this.log(`picture ${peer.member.callsign} "${message.fileName}" ${String(message.size)} bytes`);
         return;
       }
 

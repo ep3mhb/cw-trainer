@@ -6,13 +6,18 @@
  * history has to be able to leave this browser.
  */
 
+import { PREVIEW_DATA } from './radio/image-data';
+import type { BandPreset } from '../core/band';
+import { BAND_PRESET_LABELS, RADIO_BACKDROPS, RADIO_BACKDROP_LABELS, RADIO_SKINS, readBandPreset, readRadioBackdrop, writeBandPreset, readRadioSkin, writeRadioBackdrop, writeRadioSkin, type RadioBackdrop, type RadioSkin } from './radio/skins';
 import { ENVELOPE_MAX, ENVELOPE_MIN, PITCH_MAX, PITCH_MIN } from '../core/audio';
 import { conditionsAvailable } from '../core/conditions';
 import { writeMemberCallsign, writeSession } from '../net/session';
 import { accountSection } from './account';
 import { schedule } from '../core/timing';
 import { VBAND_KEYMAP } from '../storage/schema';
-import { clear, downloadText, el, failureText, pickFile, radioGroup, slider } from './dom';
+import { clear, downloadText, el, failureText, pickFile, radioGroup, select, slider } from './dom';
+import { cityPicker } from './city-picker';
+import { readWeatherCity, writeWeatherCity } from '../net/weather';
 import { buttonLabel, buttonList, keyLabel, keyList } from './keylabels';
 import type { Ctx, View } from './context';
 
@@ -34,6 +39,13 @@ export function settingsView(ctx: Ctx): View {
     },
   });
 
+  const skinAbout = el('p', { class: 'hint', text: RADIO_SKINS.find((r) => r.id === readRadioSkin())?.about ?? '' });
+  // r20 (Mohammad: "selected skin shall be demo here"): a picture of the chosen radio under the picker.
+  const previewSrc = (id: RadioSkin): string => PREVIEW_DATA[id] ?? '';
+  const previewAlt = (id: RadioSkin): string => `Preview: ${RADIO_SKINS.find((r) => r.id === id)?.label ?? id}`;
+  const skinPreview = el('img', { class: 'rf-preview', src: previewSrc(readRadioSkin()), alt: previewAlt(readRadioSkin()), draggable: 'false' }) as HTMLImageElement;
+  // r31: the preview stands on the chosen background, as the radio does on the On air tab.
+  const previewStage = el('div', { class: 'rf-stage rf-preview-stage', 'data-bg': readRadioBackdrop() }, skinPreview);
   const volume = slider({
     label: 'Output volume',
     min: 0, max: 1, step: 0.02, value: ctx.settings.audio.volume,
@@ -333,6 +345,40 @@ export function settingsView(ctx: Ctx): View {
       el('div', { class: 'row' }, testTone, muteToggle, panic),
     ),
     conditionsPanel ?? '',
+    el(
+      'section',
+      { class: 'panel' },
+      el('h2', { text: 'Radio interface' }),
+      el('p', { class: 'hint', text: 'The radio drawn on the On air tab. Every one works the band the same way; only the look and the controls differ. On a phone the desk and field radios appear as the handheld.' }),
+      select<RadioSkin>({
+        label: 'Radio',
+        value: readRadioSkin(),
+        choices: RADIO_SKINS.map((r) => ({ value: r.id, label: r.label })),
+        onChange: (id) => { writeRadioSkin(id); skinAbout.textContent = RADIO_SKINS.find((r) => r.id === id)?.about ?? ''; skinPreview.src = previewSrc(id); skinPreview.alt = previewAlt(id); },
+      }),
+      select<RadioBackdrop>({
+        label: 'Background',
+        value: readRadioBackdrop(),
+        choices: RADIO_BACKDROPS.map((b) => ({ value: b, label: RADIO_BACKDROP_LABELS[b] })),
+        onChange: (b) => { writeRadioBackdrop(b); previewStage.dataset['bg'] = b; },
+      }),
+      previewStage,
+      skinAbout,
+      // r35: band conditions, also set by the NOISE switch on the radio (the handheld has no NOISE knob).
+      select<BandPreset>({
+        label: 'Band conditions',
+        value: readBandPreset(),
+        choices: (Object.keys(BAND_PRESET_LABELS) as BandPreset[]).map((p) => ({ value: p, label: BAND_PRESET_LABELS[p] })),
+        onChange: (p) => { writeBandPreset(p); },
+      }),
+    ),
+    el(
+      'section',
+      { class: 'panel' },
+      el('h2', { text: 'Weather broadcast' }),
+      el('p', { class: 'hint', text: 'A0WX, the practice RTTY weather station on the Digital tab and on the air, sends the live weather for this city. Our server fetches it from Open-Meteo (open-meteo.com); only the city you choose is sent. If it cannot be reached, A0WX sends practice reports instead.' }),
+      cityPicker({ value: readWeatherCity(), onChange: (id) => { writeWeatherCity(id); } }),
+    ),
     el(
       'section',
       { class: 'panel' },

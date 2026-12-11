@@ -1450,3 +1450,136 @@ dialog.notice-dialog .row { justify-content: flex-end; margin-top: 6px; }
   .admin-th { display: none; }
   .admin-tr > .admin-td:nth-child(4), .admin-tr > .admin-td:nth-child(5) { display: none; }
 }
+
+/* A60: the Digital tab. */
+.digital-scope { position: relative; margin: 0.6rem 0 0.3rem; }
+.digital-waterfall { display: block; width: 100%; height: 9rem; image-rendering: pixelated; background: #000; border-radius: 4px; }
+.digital-scale { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.digital-rx { white-space: pre-wrap; word-break: break-word; min-height: 5rem; max-height: 14rem; overflow: auto; margin: 0.6rem 0; padding: 0.6rem; background: #000; color: var(--vfd, #7fffd4); border-radius: 4px; font-size: 0.95rem; }
+.digital-tx { width: 100%; box-sizing: border-box; font-family: inherit; font-size: 0.95rem; text-transform: uppercase; margin: 0.5rem 0; }
+.digital-tx::placeholder { text-transform: none; }
+.digital-rx .rx-mine { color: var(--muted); }
+.digital-view .lesson { border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 0.8rem; margin-top: 0.8rem; }
+.digital-waterfall.clickable { cursor: crosshair; height: 7rem; }
+.spot-strip { position: relative; height: 4.2rem; margin: 0.6rem 0; background: #000; border-radius: 4px; cursor: crosshair; overflow: hidden; }
+.spot-tick { position: absolute; bottom: 0; height: 0.5rem; border-left: 1px solid rgba(255, 255, 255, 0.3); }
+.spot-tick span { position: absolute; bottom: 0.55rem; left: 2px; font-size: 0.65rem; color: var(--muted); }
+.spot-station, .spot-mine { position: absolute; top: 0.4rem; height: 2.2rem; background: rgba(0, 200, 240, 0.55); border-radius: 2px; pointer-events: none; }
+.spot-station span, .spot-mine span { position: absolute; top: -0.05rem; left: 50%; transform: translateX(-50%); font-size: 0.65rem; white-space: nowrap; color: #fff; }
+.spot-mine.good { background: rgba(60, 220, 120, 0.75); }
+.spot-mine.bad { background: rgba(240, 70, 70, 0.75); }
+.spot-mine.hint-spot { background: transparent; border: 1px dashed rgba(60, 220, 120, 0.9); }
+.drive-meter { height: 0.8rem; background: #000; border-radius: 4px; overflow: hidden; margin: 0.5rem 0; }
+.drive-fill { height: 100%; background: #3c8; transition: width 0.15s; }
+.drive-fill.weak { background: #888; }
+.drive-fill.overdriven { background: #e44; }
+
+/*
+ * RTTY copy (0.16.0): callsigns mix O and 0, so every place an RTTY copy is
+ * read or typed uses the monospace face with a slashed zero, as RTTY
+ * programs do. The log row lines its fields and button up on one baseline.
+ */
+.digital-rx, .digital-tx, .rtty-log input { font-family: var(--mono); font-variant-numeric: slashed-zero; font-feature-settings: "zero" 1; }
+.rtty-log { align-items: flex-end; }
+.rtty-log .field { margin: 0; }
+.rtty-log input { text-transform: uppercase; }
+
+/* S-meter on the On air radio (0.16.0) */
+.smeter { display: flex; align-items: center; gap: 0.7rem; margin-top: 0.6rem; padding: 0.35rem 0.7rem; background: #07090b; border: 1px solid var(--line, #2f3742); border-radius: 6px; }
+.smeter-label { font-size: 0.72rem; letter-spacing: 0.14em; font-variant-caps: all-small-caps; color: var(--muted, #9aa3b0); white-space: nowrap; }
+.smeter-scale { flex: 1; min-width: 0; }
+.smeter-ticks { position: relative; height: 0.95rem; font-family: var(--mono); font-size: 0.68rem; color: #a88a55; }
+.smeter-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.smeter-ticks span:first-child { transform: none; }
+.smeter-ticks span:last-child { transform: translateX(-100%); }
+.smeter-ticks .over { color: #e5534b; }
+.smeter-bar { display: flex; gap: 2px; }
+.smeter-bar i { flex: 1; height: 0.6rem; border-radius: 2px; background: #1c222a; }
+.smeter-bar i.on { background: var(--accent, #ffb545); box-shadow: 0 0 4px rgba(255, 181, 69, 0.5); }
+.smeter-bar i.over.on { background: #ff6a4d; box-shadow: 0 0 4px rgba(255, 106, 77, 0.5); }
+.smeter-value { font-family: var(--mono); font-weight: 700; font-size: 1.05rem; color: var(--accent, #ffb545); min-width: 6.4rem; white-space: nowrap; text-align: end; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) {
+  .smeter { gap: 0.45rem; padding: 0.3rem 0.5rem; }
+  .smeter-label { display: none; }
+  .smeter-bar { gap: 1px; }
+  .smeter-value { min-width: 5.2rem; font-size: 0.9rem; }
+}
+
+/* MODE keys on the On air radio (A60): dimmed keys are modes still to come. */
+.mode-bank { display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.7rem; }
+.mode-bank-label { font-variant: small-caps; letter-spacing: 0.12em; font-size: 0.8rem; color: var(--muted, #9aa3ad); margin-right: 0.3rem; }
+.mode-key { min-width: 4.6rem; padding: 0.42rem 0.6rem; font: 600 0.9rem var(--mono, ui-monospace, Menlo, monospace); border-radius: 6px; border: 1px solid var(--line, #3a3f48); background: #1d2128; color: #d8dde5; cursor: pointer; line-height: 1.15; }
+.mode-key:hover:not(:disabled) { border-color: var(--accent); }
+.mode-key.on { background: var(--accent); color: #1a1408; border-color: var(--accent); box-shadow: 0 0 10px rgba(255, 181, 69, 0.45); }
+.mode-key.later { opacity: 0.38; cursor: not-allowed; }
+.mode-key small { display: block; font-size: 0.62rem; font-weight: 500; }
+.mode-key:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 560px) { .mode-key { min-width: 3.6rem; padding: 0.35rem 0.4rem; font-size: 0.8rem; } .mode-bank-label { width: 100%; } }
+
+/* RTTY receive pane key: which lines are received and which are your own. */
+.rx-legend { margin: 0.35rem 0 0.6rem; }
+.rx-legend .rx-key-them { color: var(--vfd, #7fffd4); font-weight: 600; }
+.rx-legend .rx-key-mine { color: var(--muted); font-weight: 600; }
+
+/* On air: the dial is locked while you transmit (Mohammad, 10 Dec 2026). */
+.tx-lock { margin: 0.4rem 0 0; padding: 0.25rem 0.6rem; display: inline-block; border-radius: 4px; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.5); color: #fca5a5; font: 600 0.85rem var(--mono); letter-spacing: 0.04em; }
+.tx-lock[hidden] { display: none; }
+
+/* Settings > Radio interface: a picture of the chosen radio (r20). */
+.rf-preview { display: block; max-width: 100%; max-height: 300px; width: auto; height: auto; margin: 0.6rem 0 0.2rem; border-radius: 10px; background: #171b22; }
+
+/* r21: the passband the WebSDR way, in a black strip under the waterfall (band.ts passbandStrip). */
+.band-scope { --pb-h: 22px; }
+.band-scope .scope-canvas { bottom: var(--pb-h); height: calc(100% - var(--pb-h)); }
+.scope-pbstrip { position: absolute; left: 0; right: 0; bottom: 0; height: var(--pb-h); background: #000; border-top: 1px solid #ffffff14; pointer-events: none; }
+.scope-pbstrip svg { display: block; }
+.band-scope .scope-tick { bottom: var(--pb-h); }
+.band-scope .scope-tick-label { bottom: calc(var(--pb-h) + 1rem); }
+
+/* r29: the part of the shown band outside this mode's segment (in CW: the digital segment, 7 040-7 050 kHz). */
+.scope-seg { position: absolute; top: 0; bottom: var(--pb-h, 22px); border-left: 1px dashed #ffd24a66; background: #ffffff08; pointer-events: none; z-index: 1; }
+.scope-seg > span { position: absolute; left: 5px; top: 52%; font: 700 9px/1 'JetBrains Mono', ui-monospace, Menlo, monospace; letter-spacing: .12em; color: #ffd24a99; }
+/* r31: the Settings preview stands on the chosen radio background (.rf-stage[data-bg]). */
+.rf-stage.rf-preview-stage { display: table; padding: 18px 24px 10px; margin: 0.6rem 0 0.2rem; }
+.rf-preview-stage .rf-preview { margin: 0; background: transparent; border-radius: 0; }
+/* r35: the little of the glass past a band edge, so the dial marker stays whole at 7 000 and 7 050 kHz. */
+.scope-oob { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, #00000099 0 4px, #0000004d 4px 8px); pointer-events: none; z-index: 1; }
+
+/* r38: the A0WX city picker on the Settings tab (mockup approved 11 Dec 2026). */
+.city-picker .city-caption { margin: 0.2rem 0 0.5rem; }
+.city-now { font-size: 1.05rem; color: var(--text); margin: 0 0 0.9rem; line-height: 1.45; }
+.city-now-name { color: var(--accent); font-weight: 700; }
+.city-box { position: relative; }
+.city-box input.city-search { width: 100%; min-height: 44px; padding-right: 2.6rem; font-size: 1rem; }
+.city-box input.city-search:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); outline: none; }
+.city-clear {
+  position: absolute; top: 0; right: 0; width: 44px; height: 44px;
+  background: none; border: 0; color: var(--text); font-size: 1.4rem; line-height: 1; cursor: pointer;
+}
+.city-results {
+  position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px);
+  list-style: none; margin: 0; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  max-height: min(22rem, 60vh); overflow-y: auto; overscroll-behavior: contain;
+}
+.city-results li {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem;
+  min-height: 44px; padding: 0.55rem 0.7rem; border-radius: 4px; cursor: pointer; color: var(--text);
+}
+.city-results li[aria-selected='true'], .city-results li:hover { background: #3a2e14; }
+.city-results mark { background: none; color: var(--accent); font-weight: 700; }
+.city-opt-country { color: var(--muted); font-size: 0.85rem; text-align: right; }
+.city-none { margin: 0.5rem 0 0; }
+.city-all { margin-top: 0.7rem; }
+.city-all > summary { cursor: pointer; color: var(--muted); min-height: 32px; padding: 0.3rem 0; }
+.city-all > summary:hover { color: var(--text); }
+.city-region { font-size: 0.8rem; font-weight: 600; color: var(--engrave); margin: 0.8rem 0 0.4rem; }
+.city-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.city-chip {
+  background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 4px;
+  font: inherit; font-size: 0.82rem; padding: 0.3rem 0.55rem; min-height: 32px; cursor: pointer;
+}
+.city-chip:hover { border-color: var(--vfd-dim); }
+.city-chip[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+@media (pointer: coarse) { .city-chip { min-height: 40px; font-size: 0.9rem; } }

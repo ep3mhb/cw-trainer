@@ -6,6 +6,7 @@
  * through unchanged rather than inventing its own.
  */
 
+import type { LiveWeather } from '../core/weather-live';
 import { sigOrigin } from './config';
 import { readSession } from './session';
 
@@ -237,6 +238,14 @@ export interface CertificateSheet extends CertificateInfo {
   qr: string;
 }
 
+/** One picture a member sent (A60). The picture itself is never on the server. */
+export interface PictureRecord {
+  fileName: string;
+  size: number;
+  sentAt: string;
+  sender: string;
+}
+
 export const api = {
   register: (input: {
     name: string; email: string; password: string; callsign?: string; keepRecords?: boolean; website?: string;
@@ -289,6 +298,8 @@ export const api = {
     }),
   trainingReport: () => call<TrainingReportBody>('GET', '/api/me/training'),
   adminMembers: () => call<{ members: AdminMember[]; autoApprove?: boolean }>('GET', '/api/admin/members'),
+  /** A60, server 0.12.0: SSTV pictures members sent — name, size, date, sender; never the picture. */
+  adminPictures: () => call<{ pictures: PictureRecord[] }>('GET', '/api/admin/pictures'),
   adminReports: () => call<{ reports: ReportRecord[] }>('GET', '/api/admin/reports'),
   adminAct: (memberId: number, action: AdminAction, reason: string) =>
     call<{ member: AdminMember | null }>('POST', `/api/admin/members/${String(memberId)}/${action}`, { reason }),
@@ -303,5 +314,9 @@ export const api = {
   contacts: () => call<{ contacts: ContactRecord[] }>('GET', '/api/me/contacts'),
   noteContact: (id: number, note: { rstSent: string; rstRcvd: string; note: string }) =>
     call<{ rstSent: string; rstRcvd: string; note: string }>('PUT', `/api/me/contacts/${String(id)}`, note),
+  /** A60, server 0.12.0: the server's clock, epoch ms, for the clock check. */
+  time: () => call<{ t: number }>('GET', '/api/time'),
+  /** Server 0.12.0: live weather for A0WX, fetched by the server from Open-Meteo. */
+  weather: (cityId: string) => call<LiveWeather>('GET', `/api/weather/${encodeURIComponent(cityId)}`),
   health: () => call<{ ok: boolean; version: string; onBand: number }>('GET', '/health'),
 };

@@ -33,6 +33,11 @@ export interface Ctx {
   /** Show a transient message in the header. */
   toast: (message: string, tone?: 'good' | 'warn' | 'bad') => void;
   /**
+   * Where toasts go instead of the header line while it is on the page: the On air radio keeps
+   * a reserved line under itself, so a message never moves the radio (Mohammad, 11 Dec 2026).
+   */
+  toastHost?: HTMLElement | null;
+  /**
    * Who is signed in to the server, as the On air tab last saw them,
    * or null. The shell reads it to decide whether the ADMIN tab is on the
    * bar; it is an interface convenience and nothing more — the server

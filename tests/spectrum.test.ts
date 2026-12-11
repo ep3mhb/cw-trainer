@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { spectrumRow, waterfallColour } from '../src/core/spectrum';
+import { CW_WIDTH_FRAC, spectrumRow, waterfallColour } from '../src/core/spectrum';
 import { seeded } from '../src/core/random';
 
 const rnd = (seed: number) => { const r = seeded(seed); return () => r.next(); };
@@ -57,5 +57,25 @@ describe('the key trace', () => {
     expect(t.at(1100)).toBe(false);  // and has ended
     t.push(1200, true);
     expect(t.at(1250)).toBe(true);
+  });
+});
+
+describe('signals at their own width (A60)', () => {
+  const r = (seed: number) => { const g = seeded(seed); return () => g.next(); };
+  const span = (row: Float32Array) => Array.from(row).filter((v) => v > 0.5).length;
+
+  it('draws a wide signal wider and a narrow one narrower than CW', () => {
+    const at = (widthFrac?: number) => spectrumRow({
+      bins: 1000, noise: 0.06, random: r(4),
+      stations: [{ frac: 0.5, level: 1, on: true, ...(widthFrac === undefined ? {} : { widthFrac }) }],
+    });
+    const cw = span(at());
+    expect(span(at(0.0005))).toBeLessThan(cw);
+    expect(span(at(0.02))).toBeGreaterThan(cw * 5);
+  });
+
+  it('leaves CW exactly as it was when no width is given', () => {
+    const base = { bins: 400, noise: 0.06, stations: [{ frac: 0.3, level: 0.8, on: true }] };
+    expect(spectrumRow({ ...base, random: r(9) })).toEqual(spectrumRow({ ...base, random: r(9), widthFrac: CW_WIDTH_FRAC }));
   });
 });

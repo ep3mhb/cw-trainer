@@ -695,6 +695,40 @@ export class CwAudioEngine {
   }
 
   /**
+   * A60: play audio a modem made (`core/modem.ts`) through the master gain,
+   * so the volume and mute settings apply as to everything else. The modems
+   * work at a low rate of their own (8 kHz is plenty for a 3 kHz channel)
+   * and the browser resamples. `startAt` is the audio-clock time the first
+   * sample sounds, so a caller can keep a display in step with the sound.
+   */
+  playSamples(samples: Float32Array, sampleRate: number, leadS = 0.08): PlaybackHandle & { startAt: number } {
+    const ctx = this.ctx;
+    const master = this.master;
+    if (ctx === null || master === null) throw new Error('Call start() from a user gesture before playing.');
+    const buffer = ctx.createBuffer(1, Math.max(1, samples.length), sampleRate);
+    buffer.getChannelData(0).set(samples);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(master);
+    const startAt = ctx.currentTime + leadS;
+    source.start(startAt);
+    let stopped = false;
+    const finished = new Promise<void>((resolve) => {
+      source.addEventListener('ended', () => resolve(), { once: true });
+    });
+    return {
+      startAt,
+      finished,
+      stop: () => {
+        if (stopped) return;
+        stopped = true;
+        try { source.stop(); } catch { /* not started yet, or already ended */ }
+        source.disconnect();
+      },
+    };
+  }
+
+  /**
    * Listen to everything the member hears. Returns a function giving the RMS
    * level of the last analyser frame, 0..1. Used by the browser test to check
    * that a remote station actually produces sound — a lesson from 21

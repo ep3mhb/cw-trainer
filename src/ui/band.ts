@@ -18,15 +18,23 @@
 import type { Voice } from '../core/audio';
 import { BAND_PRESETS, type BandPreset, type BandSettings } from '../core/band';
 import { BandChain } from '../core/band-audio';
+import { crowdNow, keyedAt, makeCrowd, planOver, type CrowdStation } from '../core/band-crowd';
 import { describeIdentifier } from '../core/callsign';
 import { decode, type KeyEvent } from '../core/decoder';
 import { DEFAULT_LINK, KeyLink, SLOW_BUFFER_MS, type KeyPacket } from '../core/link';
+import { SymbolLink, packetiseText, type SymbolPacket } from '../core/digital-link';
+import { addNoise } from '../core/dsp';
+import { MODES, MODE_ORDER, builtModes, type ModeId } from '../core/modes';
+import { cwOverRunning, rttyOverRunning } from '../core/tx-lock';
+import { RttyDemodulator, rtty, rttyCanSend, RTTY_BAUD, RTTY_SHIFT_HZ } from '../core/modems/rtty';
 import { TurnKeeper } from '../core/turn';
+import { DECODER_BAUDS, DECODER_SHIFTS, WX_BAUD, WX_CALL, WX_ON_AIR_HZ, WX_ON_AIR_STRENGTH, WX_SHIFT_HZ } from '../core/weather-rtty';
+import { nextWeatherBulletin } from '../net/weather';
 import type { IceServer, IcePolicy, PeerState, ServerMessage, Signal } from '../core/signalling';
 import { MAX_TRANSCRIPT } from '../core/signalling';
 import {
-  DEFAULT_BAND_PLAN, bandScan, clearSpot, describeSignal, formatFrequency, nextSignal,
-  receptionOf, snap, tune, type Reception, type Station,
+  bandScan, clearSpot, describeSignal, formatFrequency, nextSignal,
+  receptionOf, snap, tune, type BandPlan, type Reception, type Station,
 } from '../core/tuning';
 import { systemRandom } from '../core/random';
 import { api, ApiError, type ContactRecord, type MemberInfo } from '../net/api';
@@ -39,12 +47,31 @@ import { badge, clear, downloadText, el, failureText, select, sentence } from '.
 import { keyInput } from './keyinput';
 import { tuningKnob } from './knob';
 import { KeyTrace, spectrumRow, waterfallColour } from '../core/spectrum';
+import { buildFaceplate, type Faceplate } from './radio/faceplate';
+import { afPosition, afVolume, effectiveSkin, readBandPreset, readRadioSkin, writeBandPreset } from './radio/skins';
+import { MeterBallistics, S9_DB, SMETER_MAX_DB, combineDb, noiseDb, sLabel, signalDb } from '../core/smeter';
 import type { Ctx, View } from './context';
 
 declare const __APP_VERSION__: string;
 
-const PLAN = DEFAULT_BAND_PLAN;
+/** RTTY on the air is built at 8 kHz, like the Digital tab, and resampled by the browser. */
+const RTTY_RATE = 8000;
+const RTTY_CHAR_MS = (7.5 / RTTY_BAUD) * 1000;
+
+/**
+ * The modes On air offers (A60): CW always, then each text mode once its
+ * release is out. `?digital-test` adds RTTY early, for the hand test.
+ */
+function onAirModes(): ModeId[] {
+  const modes = builtModes(__APP_VERSION__).filter((id) => id === 'cw' || id === 'rtty');
+  if (!modes.includes('rtty') && new URLSearchParams(window.location.search).has('digital-test')) modes.push('rtty');
+  return modes;
+}
+/** Short names for the MODE keys, as a transceiver prints them. */
+const MODE_KEY_LABEL: Record<ModeId, string> = { cw: 'CW', rtty: 'RTTY', psk31: 'PSK31', hell: 'HELL', sstv: 'SSTV', ft8: 'FT8' };
 const TUNE_STEPS = [-1000, -100, -10, 10, 100, 1000];
+/** r29: how wide a CW signal is drawn, in Hz (the old CW_WIDTH_FRAC across the 40 kHz CW segment), so it keeps its width at any zoom. */
+const CW_DRAWN_HZ = 88;
 
 /** A station we can hear, with the machinery that plays it. */
 interface Heard {
@@ -269,12 +296,58 @@ export function bandView(ctx: Ctx): View {
   // ------------------------------------------------------------------
   // The band itself.
   // ------------------------------------------------------------------
-  function bandPanel(me: MemberInfo): HTMLElement & { dispose: () => void } {
+  function bandPanel(me: MemberInfo, mode: ModeId = 'cw'): HTMLElement & { dispose: () => void } {
+    // Each mode has its own segment of the band (A60); the dial stays inside it.
+    const PLAN = MODES[mode].segment;
+    /**
+     * What the scope shows (r29, Mohammad): every signal on the band, whatever the radio's mode. In CW the
+     * glass covers the whole practice band, 7 000 to 7 050 kHz, so the digital segment and A0WX show beside
+     * the CW stations; in RTTY it stays zoomed on the 10 kHz digital segment, where RTTY needs the detail,
+     * and shows any other signal inside it. The mode still decides where the dial may go and what is
+     * decoded and heard.
+     */
+    let VIEW_CORE: { startHz: number; endHz: number } = mode === 'cw' ? { startHz: 7_000_000, endHz: 7_050_000 } : PLAN;
+    /**
+     * r35 (Mohammad: "at both ends I can not see the frequency indicator"): the glass shows a little
+     * beyond the part it covers, so the dial marker and passband stay whole at 7 000 and 7 050 kHz.
+     * The extra is shaded as outside the band; the dial still stops at the band edges.
+     */
+    const padView = (v: { startHz: number; endHz: number }): { startHz: number; endHz: number } => {
+      const pad = v.endHz - v.startHz > 20_000 ? 2500 : 500;
+      return { startHz: v.startHz - pad, endHz: v.endHz + pad };
+    };
+    let VIEW = padView(VIEW_CORE);
+    /**
+     * r32 (Mohammad: "not realistic as per actual radios"): the dial tunes the whole practice band in any
+     * mode; the mode only says how the radio demodulates. The mode's segment (PLAN) stays as the band
+     * plan: it is marked on the scale, Find a clear spot looks inside it, and you transmit (CQ, the key,
+     * RTTY Send) only inside it.
+     */
+    const BAND: Readonly<BandPlan> = { name: '40 m practice band', startHz: 7_000_000, endHz: 7_050_000, stepHz: PLAN.stepHz, guardHz: PLAN.guardHz };
+    const inSegment = (hz: number = dialHz): boolean => hz >= PLAN.startHz && hz <= PLAN.endHz;
+    /** RTTY zooms on its 10 kHz segment while the dial is in it, and shows the whole band elsewhere. */
+    let viewChanged = false;
+    function updateView(): void {
+      const next = mode === 'cw' || !inSegment() ? { startHz: BAND.startHz, endHz: BAND.endHz } : PLAN;
+      if (next.startHz !== VIEW_CORE.startHz || next.endHz !== VIEW_CORE.endHz) { VIEW_CORE = next; VIEW = padView(next); viewChanged = true; history.length = 0; }
+    }
     const wrap = el('div');
     const random = systemRandom();
 
-    let dialHz = snap(7_018_000, PLAN);
-    let band: BandSettings = { ...BAND_PRESETS.quiet };
+    let dialHz = snap(pendingDialHz ?? (mode === 'cw' ? 7_018_000 : (PLAN.startHz + PLAN.endHz) / 2), BAND);
+    pendingDialHz = null;
+    let band: BandSettings = { ...BAND_PRESETS[readBandPreset()] };
+    const RTTY_CENTRE_HZ = 1500;
+    const rttyPane = el('pre', { class: 'digital-rx', 'aria-live': 'polite', 'aria-label': 'RTTY receive pane' });
+    // The radio drawn on this tab (Settings > Radio interface).
+    const skin = effectiveSkin(readRadioSkin(), window.innerWidth);
+    let fp: Faceplate | null = null;
+    /** The radio's POWER switch; only the drawn radios have one. */
+    // The radio starts switched off each time the tab opens (Mohammad, 11 Dec 2026); a mode change keeps it as it was.
+    let powered = radioOn;
+    let lastFaceSync = 0;
+    /** The last rows of the spectrum, newest first, for the 3D waterfall. */
+    const history: Float32Array[] = [];
 
     /**
      * The band-conditions chain under every remote station (§7). Noise and
@@ -288,10 +361,15 @@ export function bandView(ctx: Ctx): View {
      */
     let chain: BandChain | null = null;
     let chainTick: number | null = null;
+    let chainCtx: AudioContext | null = null;
     function ensureChain(): AudioNode | undefined {
-      if (chain !== null) return chain.liveInput;
       const audioCtx = ctx.audio.context;
+      // r25: after an audio restart (device change, stalled clock) the old chain belongs to a closed
+      // context; connecting to it threw, and RTTY and the weather station went silent for good.
+      if (chain !== null && chainCtx !== audioCtx) stopChain();
+      if (chain !== null) return chain.liveInput;
       if (audioCtx === null) return undefined;
+      chainCtx = audioCtx;
       chain = new BandChain(audioCtx, band);
       ctx.audio.connectChain(chain);
       chain.setCentreHz(ctx.settings.audio.pitchHz);
@@ -331,6 +409,14 @@ export function bandView(ctx: Ctx): View {
      */
     const sentByPeer = new Map<string, KeyEvent[]>();
     const TRANSCRIPT_EVENTS = 4000;
+    /**
+     * A60: text a station sent in a digital mode, by either route, each chunk
+     * once. 0.16.0 builds no text mode, so nothing here is played or shown
+     * yet; it is kept, as CW keying is, only so that a report about a station
+     * carries what it sent. The first text mode (0.16.0) plays it.
+     */
+    const symbolLinks = new Map<string, SymbolLink>();
+    const textByPeer = new Map<string, string>();
     const nowMs = (): number => ctx.audio.now * 1000;
 
     // ---- status ----
@@ -338,6 +424,13 @@ export function bandView(ctx: Ctx): View {
     const idInfo = describeIdentifier(me.callsign);
     function renderStatus(): void {
       clear(statusRow);
+      // A drawn radio shows all this itself (callsign plate, band state, ON AIR, dial), so only a
+      // contact in progress is listed above it (Mohammad, 11 Dec 2026).
+      if (fp) {
+        if (contactWords) statusRow.append(badge('Contact', contactWords, contact?.open ? 'good' : ''));
+        statusRow.hidden = !contactWords;
+        return;
+      }
       statusRow.append(
         badge('You', idInfo.training ? `${idInfo.text} (training)` : me.verified ? idInfo.text : `${idInfo.text} (unconfirmed)`,
           idInfo.training ? 'warn' : me.verified ? '' : 'bad'),
@@ -352,10 +445,10 @@ export function bandView(ctx: Ctx): View {
     // ---- dial ----
     const readout = el('div', {
       class: 'dial-readout', text: formatFrequency(dialHz), tabindex: 0, role: 'slider',
-      'aria-valuemin': PLAN.startHz, 'aria-valuemax': PLAN.endHz, 'aria-valuenow': dialHz, 'aria-label': 'Frequency',
+      'aria-valuemin': BAND.startHz, 'aria-valuemax': BAND.endHz, 'aria-valuenow': dialHz, 'aria-label': 'Frequency',
     });
     const range = el('input', {
-      type: 'range', min: PLAN.startHz, max: PLAN.endHz, step: PLAN.stepHz, value: dialHz, 'aria-label': 'Tune',
+      type: 'range', min: BAND.startHz, max: BAND.endHz, step: PLAN.stepHz, value: dialHz, 'aria-label': 'Tune',
     });
     /**
      * The band scope: §7's "tuning interface, not a list of users", drawn.
@@ -365,7 +458,7 @@ export function bandView(ctx: Ctx): View {
      * the legend, never the control.
      */
     const scope = el('div', { class: 'band-scope', tabindex: 0, role: 'slider', 'aria-label': 'Band — drag to tune',
-      'aria-valuemin': PLAN.startHz, 'aria-valuemax': PLAN.endHz, 'aria-valuenow': dialHz });
+      'aria-valuemin': BAND.startHz, 'aria-valuemax': BAND.endHz, 'aria-valuenow': dialHz });
     /**
      * The panadapter behind the scope: a spectrum along the top and a
      * waterfall beneath, drawn from what the receiver knows (core/spectrum).
@@ -374,12 +467,133 @@ export function bandView(ctx: Ctx): View {
      */
     const scopeCanvas = el('canvas', { class: 'scope-canvas', 'aria-hidden': 'true' });
     const knob = tuningKnob({
-      label: 'Tuning knob', stepHz: PLAN.stepHz, min: PLAN.startHz, max: PLAN.endHz,
+      label: 'Tuning knob', stepHz: PLAN.stepHz, min: BAND.startHz, max: BAND.endHz,
       onStep: (detents) => step(detents),
     });
 
+    /**
+     * The S-meter (0.16.0): the strongest signal sending in the passband, on
+     * the band noise the filter lets through (core/smeter). Drawn with the
+     * panadapter, in the same frame.
+     */
+    const METER_SEGS = 44;
+    const meterSegs = Array.from({ length: METER_SEGS }, (_, i) =>
+      el('i', { class: i >= Math.round((METER_SEGS * S9_DB) / SMETER_MAX_DB) ? 'over' : undefined }));
+    const meterValue = el('span', { class: 'smeter-value', text: 'S1' });
+    const meter = el('div', { class: 'smeter', role: 'meter', 'aria-label': 'S-meter', 'aria-valuemin': 0, 'aria-valuemax': SMETER_MAX_DB, 'aria-valuenow': 0, 'aria-valuetext': 'S1' },
+      el('span', { class: 'smeter-label', text: 'S-meter' }),
+      el('div', { class: 'smeter-scale' },
+        el('div', { class: 'smeter-ticks', 'aria-hidden': 'true' },
+          ...([[0, '1'], [12, '3'], [24, '5'], [36, '7'], [48, '9'], [68, '+20'], [88, '+40 dB']] as const).map(([db, label]) =>
+            el('span', { class: db > S9_DB ? 'over' : undefined, style: `left:${String((db / SMETER_MAX_DB) * 100)}%`, text: label }))),
+        el('div', { class: 'smeter-bar', 'aria-hidden': 'true' }, ...meterSegs)),
+      meterValue);
+    const needle = new MeterBallistics();
+    let meterAtMs = 0;
+    let meterLit = -1;
+    /** When each station's RTTY is sounding, in audio-clock seconds. */
+    const rttyOnAir = new Map<string, { from: number; to: number; page?: boolean }>();
+    /**
+     * How an RTTY signal looks on the waterfall (Mohammad, 10 Dec 2026: "not
+     * as real"). Each row covers a bit or two, so the energy sits now on mark,
+     * now on space, now on both: two broken, dotted lines rather than two
+     * solid ones. Keying spreads some energy between and just outside the
+     * tones, and the level drifts a little, as with a real signal's fading.
+     */
+    const rttyLook = new Map<string, { markShare: number; phase: number }>();
+    let specAvg: Float32Array = new Float32Array(0);
+    function rttyTraces(id: string, hz: number, level: number, span: number, nowMs: number, shiftHz = RTTY_SHIFT_HZ): { frac: number; level: number; on: boolean; widthFrac?: number }[] {
+      const look = rttyLook.get(id) ?? { markShare: 0.6, phase: Math.random() * Math.PI * 2 };
+      const bit = Math.random() < 0.58 ? 1 : 0;
+      look.markShare = 0.35 * look.markShare + 0.65 * bit;
+      rttyLook.set(id, look);
+      const fade = 0.78 + 0.22 * Math.sin(nowMs / 1700 + look.phase);
+      const base = Math.min(0.95, level) * fade;
+      const frac = (f: number): number => (f - VIEW.startHz) / span;
+      const toneWidth = (Math.min(shiftHz, 2 * RTTY_SHIFT_HZ) * 0.13) / span;
+      return [
+        { frac: frac(hz + shiftHz / 2), level: base * (0.3 + 0.7 * look.markShare), on: true, widthFrac: toneWidth },
+        { frac: frac(hz - shiftHz / 2), level: base * (0.3 + 0.7 * (1 - look.markShare)), on: true, widthFrac: toneWidth },
+        // Keying sidebands: a low haze across the shift and a little beyond it.
+        { frac: frac(hz), level: base * (0.12 + 0.16 * Math.random()), on: true, widthFrac: (shiftHz * 0.42) / span },
+      ];
+    }
+    /** Key under which this station's own RTTY is kept in `rttyOnAir`. */
+    const SELF_KEY = '\u0000self';
+    /** Key and station of the practice weather broadcast (see `wxPump`). */
+    const WX_KEY = '\u0000wx';
+    const wxStation: Station = { id: WX_KEY, callsign: WX_CALL, frequencyHz: WX_ON_AIR_HZ, strength: WX_ON_AIR_STRENGTH, transmitting: true, calling: false, mode: 'rtty' };
+    /** Whether a station's RTTY is sounding now, by the clock it was scheduled on. */
+    function rttySounding(id: string): boolean {
+      const t = rttyOnAir.get(id);
+      return rttyOverRunning(t?.page ? performance.now() / 1000 : ctx.audio.now, t);
+    }
+    function updateMeter(nowMs: number): void {
+      const audioNowMs = ctx.audio.now * 1000;
+      let target = noiseDb(band.noise, band.filterHz);
+      for (const s of others()) {
+        let on: boolean;
+        if (mode === 'rtty') {
+          on = rttySounding(s.id);
+        } else {
+          const h = heard.get(s.id);
+          on = h ? h.trace.at(audioNowMs) : s.transmitting;
+        }
+        if (!on) continue;
+        const r = receptionOf(s, receiver(), band);
+        if (r.level > 0) target = combineDb(target, signalDb(r.level));
+      }
+      // r36: the busy band's practice stations read on the meter while their key is down.
+      for (const c of crowdStations()) {
+        if (!c.transmitting) continue;
+        const r = receptionOf(c, receiver(), band);
+        if (r.level > 0) target = combineDb(target, signalDb(r.level));
+      }
+      // A0WX never stops (RY between bulletins): it reads on the meter the moment you tune onto it (r33).
+      if (wxOn()) {
+        const r = receptionOf(wxStation, receiver(), band);
+        if (r.level > 0) target = combineDb(target, signalDb(r.level));
+      }
+      const v = needle.step(target, meterAtMs ? nowMs - meterAtMs : 1000);
+      meterAtMs = nowMs;
+      // While you transmit the radio's meter reads output power, as a real one does.
+      if (fp) fp.meter(powered ? v : 0, powered && spotHz !== null && transmitting() ? 0.72 : null);
+      const lit = Math.round((v / SMETER_MAX_DB) * METER_SEGS);
+      if (lit !== meterLit) {
+        meterSegs.forEach((seg, i) => seg.classList.toggle('on', i < lit));
+        meterLit = lit;
+      }
+      const label = sLabel(v);
+      if (meterValue.textContent !== label) {
+        meterValue.textContent = label;
+        meter.setAttribute('aria-valuenow', String(Math.round(v)));
+        meter.setAttribute('aria-valuetext', label);
+      }
+    }
+
     function setDial(hz: number): void {
-      dialHz = snap(hz, PLAN);
+      // While you transmit the dial is locked, as many radios lock the VFO
+      // in transmit: your signal cannot slide across the band mid-over
+      // (Mohammad, 10 Dec 2026).
+      if (spotHz !== null && transmitting()) {
+        range.value = String(dialHz);
+        knob.setValue(dialHz);
+        showTxLock();
+        return;
+      }
+      dialHz = snap(hz, BAND);
+      updateView();
+      // r33: match the decoder to A0WX as the dial arrives, so its first characters print clean.
+      if (panelReady) matchWxDecoder();
+      // On the band, where you transmit follows your dial, as on a radio; outside the mode's segment you
+      // only listen, and your spot stays where you last were inside it (r32).
+      if (spotHz !== null && spotHz !== dialHz && inSegment()) {
+        spotHz = dialHz;
+        window.clearTimeout(respotTimer);
+        respotTimer = window.setTimeout(() => {
+          if (spotHz !== null && socketState === 'open') socket.send({ kind: 'spot', frequencyHz: spotHz, calling, mode });
+        }, 150);
+      }
       readout.textContent = formatFrequency(dialHz);
       readout.setAttribute('aria-valuenow', String(dialHz));
       range.value = String(dialHz);
@@ -390,7 +604,21 @@ export function bandView(ctx: Ctx): View {
       renderStatus();
       renderControls();
     }
-    const step = (detents: number): void => setDial(tune(dialHz, detents, PLAN));
+    let respotTimer = 0;
+    let wxWasNear = false;
+    let panelReady = false;
+    let lastKeyAt = 0;
+    /** Whether you are transmitting now: an RTTY over sounding, or CW keying. */
+    function transmitting(): boolean {
+      if (mode === 'rtty') return rttySounding(SELF_KEY);
+      const now = ctx.audio.now * 1000;
+      return cwOverRunning(now, myTrace.at(now), lastKeyAt);
+    }
+    const txLock = el('p', { class: 'tx-lock', role: 'status', text: 'TX — tuning locked until your over ends.' });
+    txLock.hidden = true;
+    let txLockUntil = 0;
+    function showTxLock(): void { txLockUntil = performance.now() + 1500; txLock.hidden = false; }
+    const step = (detents: number): void => setDial(tune(dialHz, detents, BAND));
 
     range.addEventListener('input', () => setDial(Number(range.value)));
     const onTuneKey = (e: KeyboardEvent): void => {
@@ -416,7 +644,7 @@ export function bandView(ctx: Ctx): View {
     const hzAt = (clientX: number): number => {
       const box = scope.getBoundingClientRect();
       const frac = Math.min(1, Math.max(0, (clientX - box.left) / box.width));
-      return PLAN.startHz + frac * (PLAN.endHz - PLAN.startHz);
+      return VIEW.startHz + frac * (VIEW.endHz - VIEW.startHz);
     };
     let dragging = false;
     scope.addEventListener('pointerdown', (e) => {
@@ -442,38 +670,57 @@ export function bandView(ctx: Ctx): View {
     const upSteps = el('div', { class: 'dial-group' }, ...TUNE_STEPS.filter((d) => d > 0).map(stepButton));
     const scanDown = el('button', { class: 'btn', text: '◂ Next', title: 'Next signal down the band' });
     const scanUp = el('button', { class: 'btn', text: 'Next ▸', title: 'Next signal up the band' });
-    scanDown.addEventListener('click', () => { const s = nextSignal(others(), receiver(), band, -1); if (s) setDial(s.frequencyHz); });
-    scanUp.addEventListener('click', () => { const s = nextSignal(others(), receiver(), band, 1); if (s) setDial(s.frequencyHz); });
+    // Next finds the A0WX weather broadcast too, as a scan on a real radio would.
+    // r32: Next scans the whole band, as the dial does.
+    const scanList = (): Station[] => [...others(), ...(wxOn() ? [wxStation] : []), ...crowdStations()];
+    scanDown.addEventListener('click', () => { const s = nextSignal(scanList(), receiver(), band, -1); if (s) setDial(s.frequencyHz); });
+    scanUp.addEventListener('click', () => { const s = nextSignal(scanList(), receiver(), band, 1); if (s) setDial(s.frequencyHz); });
 
     const others = (): Station[] => stations.filter((s) => s.id !== selfId);
+
+    /** A press on a station's mark tunes to it; the radio stays in the mode you chose (r32). */
+    function tuneTo(s: Station): void { setDial(s.frequencyHz); }
 
     function renderStrip(): void {
       clear(scope);
       scope.append(scopeCanvas);
       scope.setAttribute('aria-valuenow', String(dialHz));
-      const span = PLAN.endHz - PLAN.startHz;
-      const frac = (hz: number): number => (hz - PLAN.startHz) / span;
+      const span = VIEW.endHz - VIEW.startHz;
+      const frac = (hz: number): number => (hz - VIEW.startHz) / span;
       const x = (hz: number): string => `${String(frac(hz) * 100)}%`;
-      // Ticks every kHz, labelled every 5.
-      for (let hz = PLAN.startHz; hz <= PLAN.endHz; hz += 1000) {
-        const major = (hz - PLAN.startHz) % 5000 === 0;
+      // Ticks every kHz, labelled every 5, inside the band only (r35: the glass shows a little past it).
+      const tickFrom = Math.max(BAND.startHz, Math.ceil(VIEW.startHz / 1000) * 1000);
+      const tickTo = Math.min(BAND.endHz, VIEW.endHz);
+      // r37: a narrow glass (the handheld, a phone) labels every 10 kHz, so the numbers do not run together.
+      const labelEvery = scope.clientWidth > 0 && scope.clientWidth < 520 && span > 20_000 ? 10_000 : 5000;
+      for (let hz = tickFrom; hz <= tickTo; hz += 1000) {
+        const major = hz % 5000 === 0;
         scope.append(el('div', { class: `scope-tick${major ? ' major' : ''}`, style: `left:${x(hz)}` }));
-        if (major && hz > PLAN.startHz && hz < PLAN.endHz) {
+        const room = (f: number): boolean => (scope.clientWidth > 0 ? f * scope.clientWidth > 22 && (1 - f) * scope.clientWidth > 22 : f > 0.04 && f < 0.96);
+        if (hz % labelEvery === 0 && room(frac(hz))) {
           scope.append(el('span', { class: 'scope-tick-label', text: (hz / 1000).toFixed(0), style: `left:${x(hz)}` }));
         }
       }
       // The passband: the flat top of the receiver's filter, either side of
       // the dial. Signals outside it are still heard, fading with distance.
-      const half = band.filterHz / 2;
-      const lo = Math.max(PLAN.startHz, dialHz - half);
-      const hi = Math.min(PLAN.endHz, dialHz + half);
-      scope.append(el('div', { class: 'scope-passband', style: `left:${x(lo)}; width:${String((frac(hi) - frac(lo)) * 100)}%` }));
+      // r21 (Mohammad): drawn the WebSDR way, in a black strip under the waterfall, not as a line
+      // and shading over it. See passbandStrip().
+      scope.append(passbandStrip(frac));
+      // r35: outside the band, shaded, where the glass shows past an edge.
+      if (VIEW.startHz < BAND.startHz) scope.append(el('div', { class: 'scope-oob', style: `left:0; width:${x(BAND.startHz)}`, 'aria-hidden': 'true' }));
+      if (VIEW.endHz > BAND.endHz) scope.append(el('div', { class: 'scope-oob', style: `left:${x(BAND.endHz)}; right:0`, 'aria-hidden': 'true' }));
+      // r29: where the shown band holds more than this mode's segment, mark the other part (in CW, the
+      // digital segment above 7 040 kHz) so it reads as a neighbour you can see but not tune in this mode.
+      if (VIEW.endHz > 7_040_000 && VIEW.startHz < 7_040_000) {
+        scope.append(el('div', { class: 'scope-seg', style: `left:${x(7_040_000)}; width:${String((frac(Math.min(VIEW.endHz, BAND.endHz)) - frac(7_040_000)) * 100)}%`, 'aria-hidden': 'true' },
+          el('span', { text: 'DIGITAL' })));
+      }
       // Stations. Bars are drawn one per station; labels are drawn one per
       // CLUSTER — stations within a label's width of each other share one,
       // naming the strongest two and counting the rest — so five members on
       // one frequency read as a pile-up, not as five labels printed over each
       // other. The Heard list underneath carries the full detail.
-      const sorted = [...stations].sort((a, b) => a.frequencyHz - b.frequencyHz);
+      const sorted = [...stations, ...(wxOn() ? [wxStation] : [])].sort((a, b) => a.frequencyHz - b.frequencyHz);
       const CLUSTER = 0.05;
       const clusters: Station[][] = [];
       for (const s of sorted) {
@@ -494,7 +741,7 @@ export function bandView(ctx: Ctx): View {
           'aria-label': `${s.callsign} at ${formatFrequency(s.frequencyHz)}`,
           style: `left:${x(s.frequencyHz)}; --level:${String(Math.max(0.15, s.strength))}`,
         });
-        if (s.id !== selfId) mark.addEventListener('click', () => setDial(s.frequencyHz));
+        if (s.id !== selfId) mark.addEventListener('click', () => { tuneTo(s); });
         scope.append(mark);
       }
       let lastLabelFrac = -1;
@@ -518,7 +765,47 @@ export function bandView(ctx: Ctx): View {
           style: `left:${String(centre * 100)}%; top:${String(0.25 + tier * 0.95)}rem; ${edge}`,
         }));
       }
-      scope.append(el('div', { class: 'band-cursor', style: `left:${x(dialHz)}` }));
+    }
+
+    /**
+     * The receiver's passband as WebSDR draws it (r21, Mohammad's screenshots): a yellow outline in a
+     * black strip under the waterfall, its width the receive filter at this zoom, with a thin yellow
+     * line at the tuned frequency. CW gets the peaked bell of a narrow CW filter centred on the dial;
+     * RTTY gets a flat-topped trapezoid wide enough for both tones (shift + 2 x baud), also centred,
+     * because this radio's dial reads the middle of mark and space. The strip follows the dial, the
+     * mode and the filter, in 2D and 3D.
+     */
+    function passbandStrip(frac: (hz: number) => number): HTMLElement {
+      const strip = el('div', { class: 'scope-pbstrip', 'aria-hidden': 'true' });
+      const W = Math.max(100, Math.round(scope.clientWidth) || 600);
+      const H = 22;
+      const px = (hz: number): number => frac(hz) * W;
+      const cx = px(dialHz);
+      const base = H - 4;
+      const top = 5;
+      let d: string;
+      if (mode === 'cw') {
+        const half = Math.max(5, px(dialHz + band.filterHz / 2) - cx);
+        const skirt = half * 2.2;
+        const pts: string[] = [];
+        for (let i = 0; i <= 24; i += 1) {
+          const t = -1 + (2 * i) / 24;
+          const g = Math.exp(-(((t * skirt) / half) ** 2) * 0.693);
+          pts.push(`${(cx + t * skirt).toFixed(1)},${(base - (base - top) * g).toFixed(1)}`);
+        }
+        d = `M${(cx - skirt - 10).toFixed(1)},${String(base)} L${pts.join(' L')} L${(cx + skirt + 10).toFixed(1)},${String(base)}`;
+      } else {
+        const bw = decoderShift + 2 * decoderBaud;
+        const half = Math.max(7, px(dialHz + bw / 2) - cx);
+        const slope = Math.max(3, half * 0.35);
+        d = `M${(cx - half - slope - 8).toFixed(1)},${String(base)} L${(cx - half - slope).toFixed(1)},${String(base)} `
+          + `L${(cx - half).toFixed(1)},${String(top)} L${(cx + half).toFixed(1)},${String(top)} `
+          + `L${(cx + half + slope).toFixed(1)},${String(base)} L${(cx + half + slope + 8).toFixed(1)},${String(base)}`;
+      }
+      strip.innerHTML = `<svg viewBox="0 0 ${String(W)} ${String(H)}" width="100%" height="100%" preserveAspectRatio="none">`
+        + `<path d="${d}" fill="none" stroke="#ffe23a" stroke-width="1.4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`
+        + `<line x1="${cx.toFixed(1)}" y1="1" x2="${cx.toFixed(1)}" y2="${String(H - 1)}" stroke="#ffe23a" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg>`;
+      return strip;
     }
 
     // ---- the panadapter ----
@@ -548,7 +835,7 @@ export function bandView(ctx: Ctx): View {
     seen.observe(scope);
     function sizeCanvas(): boolean {
       const w = Math.min(900, Math.max(1, Math.round(scope.clientWidth)));
-      const h = Math.max(1, Math.round(scope.clientHeight));
+      const h = Math.max(1, Math.round(scopeCanvas.clientHeight || scope.clientHeight));
       if (scopeCanvas.width !== w || scopeCanvas.height !== h) {
         scopeCanvas.width = w;
         scopeCanvas.height = h;
@@ -556,34 +843,112 @@ export function bandView(ctx: Ctx): View {
       }
       return false;
     }
+    /**
+     * The 3D waterfall (2D / 3D key, 0.16.0): the last rows of the spectrum
+     * as ridges in perspective, oldest at the back, newest across the front.
+     */
+    const W3_ROWS = 46;
+    function draw3d(g: CanvasRenderingContext2D, w: number, h: number): void {
+      g.fillStyle = '#02040a';
+      g.fillRect(0, 0, w, h);
+      const cx = w / 2; const top = h * 0.1; const bot = h * 0.98;
+      g.strokeStyle = 'rgba(255,255,255,0.06)';
+      g.lineWidth = 1;
+      for (let i = 0; i <= 10; i += 1) {
+        g.beginPath(); g.moveTo(cx + (i / 10 - 0.5) * w * 0.55, top); g.lineTo(cx + (i / 10 - 0.5) * w, bot); g.stroke();
+      }
+      const M = 180;
+      const n = history.length;
+      for (let k = n - 1; k >= 0; k -= 1) {
+        const r = history[k] as Float32Array;
+        const t = 1 - k / Math.max(1, W3_ROWS - 1);
+        const z = t ** 1.6;
+        const y0 = top + (bot - top) * z;
+        const half = w * (0.275 + 0.225 * z);
+        const amp = h * (0.1 + 0.28 * z);
+        const xs: number[] = []; const ys: number[] = []; const vs: number[] = [];
+        for (let i = 0; i <= M; i += 1) {
+          const fx = i / M;
+          const v = r[Math.min(r.length - 1, Math.round(fx * (r.length - 1)))] as number;
+          xs.push(cx + (fx - 0.5) * 2 * half); ys.push(y0 - v * amp); vs.push(v);
+        }
+        g.beginPath(); g.moveTo(xs[0] as number, y0);
+        for (let i = 0; i <= M; i += 1) g.lineTo(xs[i] as number, ys[i] as number);
+        g.lineTo(xs[M] as number, y0); g.closePath();
+        g.fillStyle = '#02040a'; g.fill();
+        // One stroke per level band keeps this cheap: four colours a row.
+        g.lineWidth = 1 + 1.4 * z;
+        for (let b = 0; b < 4; b += 1) {
+          const [cr, cg, cb] = waterfallColour((b + 0.6) / 4);
+          g.strokeStyle = `rgba(${String(cr)},${String(cg)},${String(cb)},${(0.35 + 0.65 * z).toFixed(2)})`;
+          g.beginPath();
+          for (let i = 1; i <= M; i += 1) {
+            const lv = Math.min(3, Math.floor(Math.max(vs[i - 1] as number, vs[i] as number) * 4));
+            if (lv !== b) continue;
+            g.moveTo(xs[i - 1] as number, ys[i - 1] as number); g.lineTo(xs[i] as number, ys[i] as number);
+          }
+          g.stroke();
+        }
+      }
+      // The dial line through the front row.
+      const dx = cx + ((dialHz - VIEW.startHz) / (VIEW.endHz - VIEW.startHz) - 0.5) * w;
+      g.fillStyle = '#ff4a2a'; g.fillRect(dx - 1, bot - h * 0.4, 2, h * 0.4);
+    }
     function drawFrame(nowMs: number): void {
       frameHandle = window.requestAnimationFrame(drawFrame);
       if (nowMs - lastFrameMs < FRAME_MS) return;
       lastFrameMs = nowMs;
+      if (document.visibilityState !== 'visible') return;
+      // The meter and the radio's display run even while the scope is scrolled out of view.
+      updateMeter(nowMs);
+      txLock.hidden = !(spotHz !== null && transmitting()) && performance.now() > txLockUntil;
+      if (fp && nowMs - lastFaceSync > 200) { lastFaceSync = nowMs; syncFace(); }
       if (!scopeCanvas.isConnected) return;
       const g = scopeCanvas.getContext('2d');
       if (!g) return;
-      if (!scopeVisible || document.visibilityState !== 'visible') return;
+      if (!scopeVisible) return;
       const resized = sizeCanvas();
       const w = scopeCanvas.width;
       const h = scopeCanvas.height;
       const specH = Math.round(h * SPECTRUM_FRAC);
       const wfH = h - specH;
-      if (resized || wfA.width !== w || wfA.height !== wfH) {
+      if (resized || viewChanged || wfA.width !== w || wfA.height !== wfH) {
+        viewChanged = false;
         for (const c of [wfA, wfB]) {
           c.width = w; c.height = wfH;
           const cg = c.getContext('2d');
           if (cg) { cg.fillStyle = '#000028'; cg.fillRect(0, 0, w, wfH); }
         }
       }
-      const span = PLAN.endHz - PLAN.startHz;
+      const span = VIEW.endHz - VIEW.startHz;
       const audioNow = ctx.audio.now * 1000;
-      const list = stations.map((s) => {
+      // r29: each station is drawn as its own mode looks, whatever mode this radio is in. An RTTY
+      // station is two tones, mark and space, RTTY_SHIFT_HZ apart: two traces. Outside RTTY this
+      // receiver does not play their text, so the server's "transmitting" says when they are sending.
+      const list = stations.flatMap((s) => {
         const h2 = heard.get(s.id);
-        const on = s.id === selfId ? myTrace.at(audioNow) : h2 ? h2.trace.at(audioNow) : s.transmitting;
-        return { frac: (s.frequencyHz - PLAN.startHz) / span, level: Math.max(0, Math.min(1, s.strength)), on };
+        const level = Math.max(0, Math.min(1, s.strength));
+        const sm = s.mode ?? 'cw';
+        if (sm === 'rtty') {
+          const on = rttySounding(s.id === selfId ? SELF_KEY : s.id) || (mode !== 'rtty' && s.transmitting);
+          return on ? rttyTraces(s.id, s.frequencyHz, level, span, nowMs) : [];
+        }
+        const on = s.id === selfId && sm === mode ? myTrace.at(audioNow) : h2 ? h2.trace.at(audioNow) : s.transmitting;
+        return [{ frac: (s.frequencyHz - VIEW.startHz) / span, level, on, widthFrac: (sm === 'cw' ? CW_DRAWN_HZ : MODES[sm].bandwidthHz) / span }];
       });
-      const row = spectrumRow({ bins: w, stations: list, noise: band.noise, random: Math.random });
+      if (wxOn()) list.push(...rttyTraces(WX_KEY, WX_ON_AIR_HZ, WX_ON_AIR_STRENGTH, span, nowMs, WX_SHIFT_HZ));
+      for (const c of crowdStations()) {
+        if (c.mode === 'rtty') { if (c.transmitting) list.push(...rttyTraces(c.id, c.frequencyHz, c.strength, span, nowMs)); }
+        else list.push({ frac: (c.frequencyHz - VIEW.startHz) / span, level: c.strength, on: c.transmitting, widthFrac: CW_DRAWN_HZ / span });
+      }
+      // r36: a static crash heard in the speaker flashes the waterfall row with it.
+      const lc = chain?.lastCrash;
+      const tNow = ctx.audio.now;
+      const crash = lc && tNow >= lc.atS && tNow <= lc.endS + 0.05 ? Math.min(0.5, lc.level * 0.9) : 0;
+      const row = spectrumRow({ bins: w, stations: list, noise: band.noise, random: Math.random, crash });
+      history.unshift(row);
+      if (history.length > W3_ROWS) history.length = W3_ROWS;
+      if (fp?.w3()) { draw3d(g, w, h); return; }
 
       // Waterfall: the previous history one row lower into the other buffer,
       // the new row at the top, then the result onto the glass.
@@ -607,7 +972,16 @@ export function bandView(ctx: Ctx): View {
       g.fillRect(0, 0, w, specH);
       g.beginPath();
       g.moveTo(0, specH);
-      for (let x = 0; x < w; x += 1) g.lineTo(x, specH - (row[x] as number) * (specH - 4));
+      // In RTTY the trace is averaged over the last second or so, as an RTTY
+      // program shows it: rounded mark and space peaks on a raised plateau of
+      // keying sidebands, over a smooth floor. CW keeps the live row.
+      let shown: Float32Array = row;
+      if (mode === 'rtty') {
+        if (specAvg.length !== w) specAvg = Float32Array.from(row);
+        for (let x = 0; x < w; x += 1) specAvg[x] = 0.88 * (specAvg[x] as number) + 0.12 * (row[x] as number);
+        shown = specAvg;
+      }
+      for (let x = 0; x < w; x += 1) g.lineTo(x, specH - (shown[x] as number) * (specH - 4));
       g.lineTo(w, specH);
       g.closePath();
       const fill = g.createLinearGradient(0, 0, 0, specH);
@@ -792,6 +1166,255 @@ export function bandView(ctx: Ctx): View {
       if (!scheduled.down) refreshLinkLines();
     }
 
+    function hearSymbols(peerId: string, packet: SymbolPacket): void {
+      if (!stations.some((x) => x.id === peerId)) return;
+      let link = symbolLinks.get(peerId);
+      if (!link) {
+        link = new SymbolLink();
+        symbolLinks.set(peerId, link);
+      }
+      // The same chunk may come by the server and by the data channel.
+      if (link.receive(packet, nowMs()).disposition === 'duplicate') return;
+      textByPeer.set(peerId, ((textByPeer.get(peerId) ?? '') + packet.text).slice(-MAX_TRANSCRIPT));
+      // r32: an RTTY signal is heard in any mode, as on a real radio; it is decoded only in RTTY.
+      if (packet.mode === 'rtty') playRtty(peerId, packet.text);
+    }
+
+    /**
+     * RTTY from another station (A60: content, not audio). This browser
+     * modulates what they sent at the audio frequency their offset from the
+     * dial gives, plays it into the band, and decodes it with a receiver
+     * tuned to the dial: on frequency it copies, a little off it garbles,
+     * as on a radio. The copy shown is decoded from the signal at the strength
+     * this receiver hears it, so a weak station prints with errors.
+     */
+    const rttyNextAt = new Map<string, number>();
+    const rttyNextQuiet = new Map<string, number>();
+    let rttyCtx: AudioContext | null = null;
+    /**
+     * The audio context RTTY may schedule on, or null to run on the page clock (r25). A new context
+     * after an audio restart starts its clock at zero, so every time kept against the old one is
+     * dropped; a context that is not running gets no audio (its clock stands still).
+     */
+    function rttyAudio(): AudioContext | null {
+      const c = ctx.audio.context;
+      if (c !== rttyCtx) {
+        rttyCtx = c;
+        rttyNextAt.clear();
+        for (const [k, v] of rttyOnAir) if (!v.page) rttyOnAir.delete(k);
+        selfNextAt = 0;
+      }
+      return c !== null && c.state === 'running' ? c : null;
+    }
+    const soundHint = el('p', { class: 'hint', text: 'Sound is off, so you see the copy but do not hear the signal. Press Enable sound at the top to hear it.' });
+    soundHint.hidden = true;
+    const rttyDemods = new Map<string, RttyDemodulator>();
+    /** The receiver's decoder speed and shift, as an RTTY program sets them. */
+    let decoderBaud = RTTY_BAUD;
+    let decoderShift = RTTY_SHIFT_HZ;
+
+    /**
+     * The practice weather broadcast on the air (Mohammad, 10 Dec 2026): A0WX
+     * sends without a break near the top of the RTTY segment, at 50 Bd and
+     * 450 Hz like the Digital tab's station. It is made here, in each
+     * receiver, not sent by the server: everyone on the band hears the same
+     * station on the same frequency. Leaving the band silences it, as it
+     * does every other station.
+     */
+    // r29: A0WX is on the band in every mode (drawn and labelled); it is decoded and heard only in RTTY.
+    function wxOn(): boolean { return !left; }
+    /**
+     * Tuning onto A0WX sets the decoder to the station's 50 Bd / 450 Hz (r25): at the members' usual
+     * 45.45 Bd / 170 Hz its copy is only garbage. Once, on arrival; tap the readings to change it back.
+     */
+    let wxNear = false;
+    function matchWxDecoder(): void {
+      const near = mode === 'rtty' && wxOn() && Math.abs(dialHz - WX_ON_AIR_HZ) <= 150;
+      if (near && !wxNear && (decoderBaud !== WX_BAUD || decoderShift !== WX_SHIFT_HZ)) {
+        decoderBaud = WX_BAUD;
+        decoderShift = WX_SHIFT_HZ;
+        rttyDemods.clear();
+        renderStrip();
+        ctx.toast(`Decoder set to ${String(WX_BAUD)} Bd · ${String(WX_SHIFT_HZ)} Hz for ${WX_CALL}.`);
+      }
+      wxNear = near;
+    }
+    let wxQueue = '';
+    let wxFetching = false;
+    function wxPump(): void {
+      if (!wxOn()) { wxQueue = ''; return; }
+      // r33: tuning onto A0WX from far away drops the silent page-clock schedule, so its tones start
+      // within one pump instead of after the queued quiet stretch.
+      const wxNearNow = Math.abs(dialHz - WX_ON_AIR_HZ) <= 1200;
+      if (wxNearNow && !wxWasNear) rttyNextQuiet.delete(WX_KEY);
+      wxWasNear = wxNearNow;
+      const audioCtx = rttyAudio();
+      const pageNow = performance.now() / 1000;
+      const ahead = Math.max(
+        audioCtx ? (rttyNextAt.get(WX_KEY) ?? 0) - audioCtx.currentTime : 0,
+        (rttyNextQuiet.get(WX_KEY) ?? 0) - pageNow);
+      // A schedule more than a few seconds ahead can only be left over from another clock: drop it.
+      if (ahead > 8) { rttyNextAt.delete(WX_KEY); rttyNextQuiet.delete(WX_KEY); return; }
+      if (ahead > 1.5) return;
+      // The next bulletin is fetched while this one is still going out, so
+      // the station never stops; until the first arrives it sends RY idle.
+      if (wxQueue.length < 60 && !wxFetching) {
+        wxFetching = true;
+        void nextWeatherBulletin(random).then((b) => { wxQueue += b.text; }).finally(() => { wxFetching = false; });
+      }
+      if (wxQueue === '') wxQueue = 'RYRYRYRYRY';
+      // A few characters at a time, so a retune is heard at once.
+      const piece = wxQueue.slice(0, 10);
+      wxQueue = wxQueue.slice(10);
+      playRtty(WX_KEY, piece, { baud: WX_BAUD, shiftHz: WX_SHIFT_HZ });
+    }
+    const wxTimer = window.setInterval(wxPump, 400);
+
+    /**
+     * r36 (Mohammad: "contest noise is not realistic at all"): with the NOISE switch on BUSY the band
+     * fills with practice contest stations, as a real contest weekend does: CW stations calling CQ TEST
+     * and sending exchanges at their own speed, strength, fading and drift across the CW part, and a few
+     * RTTY stations sending bursts in the digital part. Made in each receiver, like A0WX; never members.
+     */
+    const crand = (): number => Math.random();
+    let crowd: CrowdStation[] = [];
+    interface RttyCrowd { id: string; hz: number; strength: number; burstEndS: number; nextBurstS: number; plannedToS: number; bits: [number, number, boolean][] }
+    let rttyCrowd: RttyCrowd[] = [];
+    const crowdVoices = new Map<string, Voice[]>();
+    let crowdClockAudio = false;
+    const crowdClock = (): number => (crowdClockAudio ? ctx.audio.now : performance.now() / 1000);
+    const crowdOn = (): boolean => !left && powered && readBandPreset() === 'contest';
+    const crowdStation = (c: CrowdStation, tS: number): Station => {
+      const n = crowdNow(c, tS);
+      return { id: c.id, callsign: c.call, frequencyHz: Math.round(n.hz), strength: n.level, transmitting: keyedAt(c, tS), calling: false, mode: 'cw' };
+    };
+    function crowdStations(): Station[] {
+      if (!crowd.length) return [];
+      const t = crowdClock();
+      return [...crowd.map((c) => crowdStation(c, t)),
+        ...rttyCrowd.map((r): Station => ({ id: r.id, callsign: '', frequencyHz: r.hz, strength: r.strength, transmitting: t < r.burstEndS, calling: false, mode: 'rtty' }))];
+    }
+    function dropCrowdVoices(): void {
+      for (const vs of crowdVoices.values()) for (const v of vs) v.dispose();
+      crowdVoices.clear();
+    }
+    function crowdPump(): void {
+      if (!crowdOn()) { if (crowd.length) { crowd = []; rttyCrowd = []; dropCrowdVoices(); } return; }
+      const audioNow = ctx.audio.isRunning;
+      if (audioNow !== crowdClockAudio) { crowdClockAudio = audioNow; dropCrowdVoices(); for (const c of crowd) { c.keyed = []; c.busyUntilS = 0; } for (const r of rttyCrowd) { r.bits = []; r.plannedToS = 0; r.nextBurstS = 0; r.burstEndS = 0; } }
+      const now = crowdClock();
+      if (!crowd.length) {
+        const avoid = [...stations.map((x) => x.frequencyHz), WX_ON_AIR_HZ];
+        crowd = makeCrowd(crand, 7_000_000, 7_040_000, 14, avoid);
+        rttyCrowd = [7_041_200, 7_043_100, 7_045_600].map((hz, i) => ({ id: `\u0000rcrowd${String(i)}`, hz: hz + Math.round((crand() - 0.5) * 400), strength: 0.25 + crand() * 0.45, burstEndS: 0, nextBurstS: now + crand() * 4, plannedToS: 0, bits: [] }));
+        // Stagger the first calls so the band does not start in unison.
+        for (const c of crowd) c.busyUntilS = now + crand() * 5;
+      }
+      const chainIn = audioNow ? ensureChain() : undefined;
+      for (const c of crowd) {
+        const added = planOver(c, now + 0.25, crand);
+        if (!chainIn) continue;
+        const st = crowdStation(c, now);
+        const r = receptionOf(st, receiver(), band);
+        let vs = crowdVoices.get(c.id);
+        if (!vs) { try { vs = [ctx.audio.voice(r.audioHz, 0, chainIn)]; crowdVoices.set(c.id, vs); } catch { continue; } }
+        const v = vs[0] as Voice;
+        v.setPitch(Math.round(r.audioHz / 2) * 2);
+        v.setLevel(r.audible ? r.level : 0);
+        for (const [a, b] of added) { v.keyAt(a, true); v.keyAt(b, false); }
+      }
+      // RTTY bursts: mark and space as two tones keyed alternately, 45.45 Bd, 170 Hz shift.
+      const BIT = 1 / 45.45;
+      for (const rc of rttyCrowd) {
+        if (now >= rc.burstEndS && now >= rc.nextBurstS) { rc.burstEndS = now + 0.3 + 4 + crand() * 8; rc.nextBurstS = rc.burstEndS + 3 + crand() * 9; rc.plannedToS = now + 0.3; }
+        if (!chainIn || rc.plannedToS >= rc.burstEndS) continue;
+        const centre: Station = { id: rc.id, callsign: '', frequencyHz: rc.hz, strength: rc.strength, transmitting: true, calling: false, mode: 'rtty' };
+        const rm = receptionOf({ ...centre, frequencyHz: rc.hz + 85 }, receiver(), band);
+        const rs = receptionOf({ ...centre, frequencyHz: rc.hz - 85 }, receiver(), band);
+        let vs = crowdVoices.get(rc.id);
+        if (!vs) { try { vs = [ctx.audio.voice(rm.audioHz, 0, chainIn), ctx.audio.voice(rs.audioHz, 0, chainIn)]; crowdVoices.set(rc.id, vs); } catch { continue; } }
+        const [vm, vsp] = vs as [Voice, Voice];
+        vm.setPitch(rm.audioHz); vsp.setPitch(rs.audioHz);
+        vm.setLevel(rm.audible ? rm.level * 0.8 : 0); vsp.setLevel(rs.audible ? rs.level * 0.8 : 0);
+        // Plan about a second ahead, one bit at a time; idle mark at the end.
+        const until = Math.min(rc.burstEndS, now + 1.2);
+        let mark = true;
+        for (let t = rc.plannedToS; t < until; t += BIT) {
+          mark = crand() < 0.55;
+          vm.keyAt(t, mark); vsp.keyAt(t, !mark);
+        }
+        rc.plannedToS = until;
+        if (until >= rc.burstEndS) { vm.keyAt(until, false); vsp.keyAt(until, false); }
+      }
+    }
+    const crowdTimer = window.setInterval(crowdPump, 250);
+    function playRtty(peerId: string, text: string, sends?: { baud: number; shiftHz: number }): void {
+      const station = peerId === WX_KEY ? wxStation : stations.find((x) => x.id === peerId);
+      const audioCtx = rttyAudio();
+      if (!station || !text) return;
+      const offsetHz = station.frequencyHz - dialHz;
+      const txOptions = { sampleRate: RTTY_RATE, centreHz: RTTY_CENTRE_HZ + offsetHz, idleS: 0.1, ...(sends ?? {}) };
+      if (Math.abs(offsetHz) > 1200) {
+        // Outside the audio passband: nothing to hear or decode. The weather
+        // station still shows on the glass, as a broadcaster you can see
+        // and tune to; it keeps its own time on the page clock.
+        if (peerId === WX_KEY) {
+          const lengthS = rtty.modulate(text, txOptions).length / RTTY_RATE;
+          const pageNow = performance.now() / 1000;
+          const startAt = Math.max(pageNow, rttyNextQuiet.get(peerId) ?? 0);
+          rttyNextQuiet.set(peerId, startAt + lengthS);
+          rttyOnAir.set(peerId, { from: startAt, to: startAt + lengthS, page: true });
+        }
+        return;
+      }
+      const clean = rtty.modulate(text, txOptions);
+      const strength = Math.max(0, Math.min(1, station.strength));
+      const snrDb = 20 * Math.log10(Math.max(0.01, strength)) + 12;
+      const noisy = addNoise(clean, snrDb, RTTY_RATE, random);
+      let demod = rttyDemods.get(peerId);
+      if (!demod) { demod = rtty.demodulator({ sampleRate: RTTY_RATE, centreHz: RTTY_CENTRE_HZ, baud: decoderBaud, shiftHz: decoderShift }); rttyDemods.set(peerId, demod); }
+      const lengthS = clean.length / RTTY_RATE;
+      // The copy is decoded from the signal whether or not sound is on: a
+      // member who has not pressed Enable sound still sees the text. Without
+      // sound the timing runs on the page clock, kept apart from the audio
+      // clock so the two never mix.
+      let startAt: number;
+      let clockNow: () => number;
+      if (audioCtx !== null) {
+        const input = ensureChain();
+        const buffer = audioCtx.createBuffer(1, clean.length, RTTY_RATE);
+        buffer.getChannelData(0).set(clean);
+        const source = audioCtx.createBufferSource();
+        source.buffer = buffer;
+        const gain = audioCtx.createGain();
+        gain.gain.value = 0.35 * strength;
+        source.connect(gain);
+        gain.connect(input ?? audioCtx.destination);
+        startAt = Math.max(audioCtx.currentTime + 0.05, rttyNextAt.get(peerId) ?? 0);
+        source.start(startAt);
+        rttyNextAt.set(peerId, startAt + lengthS);
+        const sounding = rttyOnAir.get(peerId);
+        rttyOnAir.set(peerId, { from: sounding && sounding.to >= startAt - 0.01 ? sounding.from : startAt, to: startAt + lengthS });
+        clockNow = () => audioCtx.currentTime;
+      } else {
+        const pageNow = performance.now() / 1000;
+        startAt = Math.max(pageNow + 0.05, rttyNextQuiet.get(peerId) ?? 0);
+        rttyNextQuiet.set(peerId, startAt + lengthS);
+        rttyOnAir.set(peerId, { from: startAt, to: startAt + lengthS, page: true });
+        clockNow = () => performance.now() / 1000;
+        soundHint.hidden = false;
+      }
+      if (mode !== 'rtty') return;
+      const chunk = Math.round(0.05 * RTTY_RATE);
+      for (let at = 0; at < noisy.length; at += chunk) {
+        const end = Math.min(noisy.length, at + chunk);
+        const got = demod.push(noisy.subarray(at, end));
+        if (!got) continue;
+        const delayMs = (startAt - clockNow() + end / RTTY_RATE) * 1000;
+        window.setTimeout(() => { if (!wrap.isConnected) return; showRtty(got, 'them'); }, Math.max(0, delayMs));
+      }
+    }
+
     /** Tell the server what this receiver has heard from each station. */
     function reportLinks(): void {
       renderStatus();
@@ -840,17 +1463,25 @@ export function bandView(ctx: Ctx): View {
         heard.delete(peerId);
       }
       sentByPeer.delete(peerId);
+      symbolLinks.delete(peerId);
+      rttyDemods.delete(peerId);
+      rttyNextAt.delete(peerId);
+      textByPeer.delete(peerId);
     }
 
     /** What a station sent, decoded as a machine would copy it, for a report. */
     function transcriptOf(peerId: string): string {
       const sent = sentByPeer.get(peerId);
-      if (!sent || sent.length < 2) return '';
-      try {
-        return decode([...sent].sort((a, b) => a.t - b.t), { tolerance: 0.5 }).text.slice(0, MAX_TRANSCRIPT);
-      } catch {
-        return '';
+      let cw = '';
+      if (sent && sent.length >= 2) {
+        try {
+          cw = decode([...sent].sort((a, b) => a.t - b.t), { tolerance: 0.5 }).text;
+        } catch {
+          cw = '';
+        }
       }
+      const text = textByPeer.get(peerId) ?? '';
+      return (cw && text ? `${cw}\n[digital] ${text}` : cw || (text ? `[digital] ${text}` : '')).slice(0, MAX_TRANSCRIPT);
     }
 
     // ---- socket ----
@@ -888,7 +1519,7 @@ export function bandView(ctx: Ctx): View {
             // locks, the page came back showing a contact and a frequency the
             // server no longer knew about, and nobody else could see us.
             if (contact !== null) endContact('the connection to the server dropped and came back', false);
-            if (spotHz !== null) socket.send({ kind: 'spot', frequencyHz: spotHz, calling });
+            if (spotHz !== null) socket.send({ kind: 'spot', frequencyHz: spotHz, calling, mode });
           }
           welcomed = true;
           break;
@@ -905,6 +1536,11 @@ export function bandView(ctx: Ctx): View {
           // copy is for everyone else. Never play it twice.
           if (m.peer === partnerId && contact?.open) return;
           hearPacket(m.peer, { seq: m.seq, t: m.t, down: m.down });
+          break;
+        case 'symbols':
+          // As for keying: our partner's chunks come over the channel.
+          if (m.peer === partnerId && contact?.open) return;
+          hearSymbols(m.peer, { k: 'sym', seq: m.seq, t: m.t, mode: m.mode, text: m.text, ...(m.end ? { end: true as const } : {}) });
           break;
         case 'signal':
           onSignal(m.from, m.payload);
@@ -938,13 +1574,16 @@ export function bandView(ctx: Ctx): View {
       // Over to over: while the other station in a contact is sending, or
       // has just stopped, our key is held. Outside a contact everyone may
       // call at once, as on a band.
-      gate: () => contact === null || turn.mayKey(nowMs()),
+      // r32: and only inside the mode's segment of the band plan.
+      gate: () => inSegment() && (contact === null || turn.mayKey(nowMs())),
       onHeld: () => {
+        if (!inSegment()) { key.setHeld(true, `Outside the ${MODES[mode].label} part of the band: tune to ${formatFrequency(PLAN.startHz)} to ${formatFrequency(PLAN.endHz)} to send`); return; }
         const wait = Math.ceil(turn.heldForMs(nowMs()) / 1000);
         key.setHeld(true, `Their over — wait${wait > 0 ? ` (${String(wait)} s)` : ''}`);
       },
       onEvent: (event) => {
         myTrace.push(event.t + key.epochMs, event.down);
+        lastKeyAt = Math.max(lastKeyAt, event.t + key.epochMs);
         turn.myKey(event.t + key.epochMs);
         const t = event.t + key.epochMs;
         const seq = txSeq++;
@@ -959,14 +1598,21 @@ export function bandView(ctx: Ctx): View {
     const listenButton = el('button', { class: 'btn', text: 'Listen here' });
     const clearSpotButton = el('button', { class: 'btn', text: 'Find a clear spot' });
     const leaveButton = el('button', { class: 'btn danger', text: 'Leave the band' });
+    const joinButton = el('button', { class: 'btn primary', text: 'Join the band' });
 
     async function spot(asCaller: boolean): Promise<void> {
-      if (asCaller ? !(await key.arm()) : !(await ctx.ensureAudio())) return;
+      if (!inSegment()) {
+        ctx.toast(asCaller
+          ? `${MODES[mode].label} calls belong in ${formatFrequency(PLAN.startHz)} to ${formatFrequency(PLAN.endHz)}. Tune there to call CQ.`
+          : `You hear this frequency already. Your spot is shown only inside the ${MODES[mode].label} part, ${formatFrequency(PLAN.startHz)} to ${formatFrequency(PLAN.endHz)}.`, 'warn');
+        return;
+      }
+      if (asCaller && mode === 'cw' ? !(await key.arm()) : !(await ctx.ensureAudio())) return;
       // The band has a noise floor whether or not anyone is keying.
       ensureChain();
       spotHz = dialHz;
       calling = asCaller;
-      socket.send({ kind: 'spot', frequencyHz: dialHz, calling: asCaller });
+      socket.send({ kind: 'spot', frequencyHz: dialHz, calling: asCaller, mode });
       renderControls();
     }
     cqButton.addEventListener('click', () => void spot(true));
@@ -983,6 +1629,23 @@ export function bandView(ctx: Ctx): View {
       key.disarm();
       spotHz = null;
       calling = false;
+      // Off the air: nothing heard, nobody listed, own over finished. The
+      // scope keeps its noise and the meter falls back to it.
+      for (const id of Array.from(heard.keys())) forget(id);
+      stations = [];
+      rttyOnAir.clear();
+      left = true;
+      renderStatus();
+      renderStrip();
+      renderStations();
+      renderControls();
+    });
+    // Off at the start: not on the band until POWER is pressed.
+    let left = !powered;
+    joinButton.addEventListener('click', () => {
+      left = false;
+      welcomed = false;
+      socket.connect();
       renderControls();
     });
 
@@ -995,6 +1658,11 @@ export function bandView(ctx: Ctx): View {
       clearSpotButton.disabled = !on;
       leaveButton.disabled = socketState === 'closed' || socketState === 'refused';
       cqButton.textContent = calling && spotHz === dialHz ? 'Calling CQ here' : 'Call CQ here';
+      if (left && socketState === 'closed') {
+        // The way back. Tuning still works while off the air.
+        controls.append(joinButton, el('span', { class: 'hint', text: 'You left the band: nobody hears you and you hear nobody. Join to come back.' }));
+        return;
+      }
       controls.append(clearSpotButton, listenButton, cqButton, leaveButton);
     }
 
@@ -1019,6 +1687,7 @@ export function bandView(ctx: Ctx): View {
         selfId, peerId, ice, icePolicy,
         signal: (payload) => { socket.send({ kind: 'signal', to: peerId, payload }); },
         onPacket: (packet) => hearPacket(peerId, packet),
+        onSymbols: (packet) => hearSymbols(peerId, packet),
         onPhase: (state: PeerState, words) => {
           contactWords = words;
           renderStatus();
@@ -1090,9 +1759,9 @@ export function bandView(ctx: Ctx): View {
     // ---- band conditions ----
     const presetSelect = select<BandPreset>({
       label: 'Band conditions',
-      value: 'quiet',
+      value: readBandPreset(),
       choices: (Object.keys(BAND_PRESETS) as BandPreset[]).map((k) => ({ value: k, label: k })),
-      onChange: (v) => { band = { ...BAND_PRESETS[v] }; chain?.update(band); retune(); renderStrip(); renderStations(); },
+      onChange: (v) => { writeBandPreset(v); band = { ...BAND_PRESETS[v] }; chain?.update(band); retune(); renderStrip(); renderStations(); },
     });
 
     // ---- the log (§7: both sides get the contact; ADIF export) ----
@@ -1196,6 +1865,136 @@ export function bandView(ctx: Ctx): View {
      * member's local data, and this tab keeps only what putting somebody
      * on the band actually needs.
      */
+    /**
+     * The MODE keys on the radio (A60, Mohammad 10 Dec 2026): one key per
+     * mode, as on a transceiver. Modes this build offers can be pressed;
+     * the ones still to come stay on the panel, dimmed, with the version
+     * that brings them. Pressing a key moves you to that mode's segment.
+     */
+    function modeBank(): HTMLElement {
+      const ready = onAirModes();
+      const keys = MODE_ORDER.map((m) => {
+        const live = ready.includes(m);
+        const b = el('button', {
+          type: 'button',
+          class: `mode-key${m === mode ? ' on' : ''}${live ? '' : ' later'}`,
+          'aria-pressed': String(m === mode),
+          title: live ? MODES[m].label : `${MODES[m].label}: coming in version ${MODES[m].since}`,
+        }, el('span', { text: MODE_KEY_LABEL[m] }));
+        if (live) {
+          b.addEventListener('click', () => { if (m !== mode) { pendingDialHz = dialHz; onAirMode = m; render(); } });
+        } else {
+          b.disabled = true;
+          b.append(el('small', { text: `in ${MODES[m].since.replace(/\.0$/, '')}` }));
+        }
+        return b;
+      });
+      return el('div', { class: 'mode-bank', role: 'group', 'aria-label': 'Mode' },
+        el('span', { class: 'mode-bank-label', text: 'Mode' }), ...keys);
+    }
+
+    /** One line under the radio's heading on where the chosen mode lives. */
+    function modeRow(): HTMLElement {
+      return el('p', { class: 'hint', text: mode === 'cw'
+        ? 'CW is sent with your key below.'
+        : `${MODES[mode].label} is sent in its part of the band, ${formatFrequency(PLAN.startHz)} to ${formatFrequency(PLAN.endHz)}. You can tune anywhere; changing mode keeps your frequency.` });
+    }
+
+    function showRtty(text: string, who: 'mine' | 'them'): void {
+      fp?.decode(text, who);
+      const last = rttyPane.lastElementChild;
+      if (last instanceof HTMLElement && last.classList.contains(`rx-${who}`)) last.textContent = (last.textContent ?? '') + text;
+      else {
+        if (rttyPane.textContent && !rttyPane.textContent.endsWith('\n')) rttyPane.append('\n');
+        rttyPane.append(el('span', { class: `rx-${who}`, text }));
+      }
+      rttyPane.scrollTop = rttyPane.scrollHeight;
+    }
+
+    /**
+     * Your own RTTY, as a transceiver's monitor gives it: you hear your mark
+     * and space tones, quietly, and your two-tone trace shows on your own
+     * waterfall at your frequency while you send (Mohammad, 10 Dec 2026).
+     */
+    let selfNextAt = 0;
+    let selfNextQuiet = 0;
+    function monitorOwn(text: string): void {
+      const clean = rtty.modulate(text, { sampleRate: RTTY_RATE, centreHz: RTTY_CENTRE_HZ, idleS: 0.1 });
+      const lengthS = clean.length / RTTY_RATE;
+      const audioCtx = rttyAudio();
+      if (audioCtx !== null) {
+        const buffer = audioCtx.createBuffer(1, clean.length, RTTY_RATE);
+        buffer.getChannelData(0).set(clean);
+        const source = audioCtx.createBufferSource();
+        source.buffer = buffer;
+        const gain = audioCtx.createGain();
+        gain.gain.value = 0.18;
+        source.connect(gain);
+        gain.connect(ensureChain() ?? audioCtx.destination);
+        const startAt = Math.max(audioCtx.currentTime + 0.05, selfNextAt);
+        source.start(startAt);
+        selfNextAt = startAt + lengthS;
+        rttyOnAir.set(SELF_KEY, { from: startAt, to: selfNextAt });
+      } else {
+        const pageNow = performance.now() / 1000;
+        const startAt = Math.max(pageNow + 0.05, selfNextQuiet);
+        selfNextQuiet = startAt + lengthS;
+        rttyOnAir.set(SELF_KEY, { from: startAt, to: selfNextQuiet, page: true });
+      }
+    }
+
+    /** RTTY in place of the key: a receive pane and a transmit box, as an RTTY program has. */
+    function rttyPanel(): HTMLElement {
+      const box = el('textarea', { class: 'digital-tx', rows: 3, 'aria-label': 'Transmit box', spellcheck: 'false' });
+      const send = el('button', { class: 'btn primary', text: 'Send' });
+      const note = el('span', { class: 'hint' });
+      const doSend = (): void => {
+        const typed = [...box.value.toUpperCase()];
+        if (box.value.trim() === '') { note.textContent = 'Type a message first.'; return; }
+        const cannot = [...new Set(typed.filter((c) => c !== '\n' && c !== '\r' && !rttyCanSend(c)))];
+        const text = typed.filter((c) => c === '\n' || rttyCanSend(c)).join('').replace(/ {2,}/g, ' ').trimEnd();
+        if (!text) { note.textContent = `RTTY cannot send these characters: ${cannot.join(' ')}`; return; }
+        if (socketState !== 'open') { note.textContent = 'Not connected to the band yet. Wait until Band shows “on the band”, then press Send again.'; return; }
+        if (!inSegment()) { note.textContent = `RTTY is sent in ${formatFrequency(PLAN.startHz)} to ${formatFrequency(PLAN.endHz)}. Tune there to send.`; return; }
+        // Sending puts you on the air where your dial is, as keying a radio
+        // does: no need to press Call CQ or Listen first (Mohammad, 10 Dec 2026).
+        if (spotHz !== dialHz) {
+          spotHz = dialHz;
+          socket.send({ kind: 'spot', frequencyHz: dialHz, calling, mode });
+          renderControls();
+          void ctx.ensureAudio().then((ok) => { if (ok) ensureChain(); });
+        }
+        const packets = packetiseText(`${text}\n`, 'rtty', nowMs(), RTTY_CHAR_MS, txSeq, true);
+        txSeq += packets.length;
+        for (const p of packets) {
+          socket.send({ kind: 'sym', seq: p.seq, t: p.t, mode: 'rtty', text: p.text, ...(p.end ? { end: true as const } : {}) });
+          contact?.sendDigital(p);
+        }
+        monitorOwn(text);
+        showRtty(`${text}\n`, 'mine');
+        box.value = '';
+        note.textContent = cannot.length ? `Sent on ${formatFrequency(dialHz)}. Left out, because RTTY has no such characters: ${cannot.join(' ')}` : `Sent on ${formatFrequency(dialHz)}.`;
+      };
+      send.addEventListener('click', doSend);
+      box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doSend(); } });
+      return el('section', { class: 'panel' },
+        el('h2', { text: 'RTTY' }),
+        el('p', { class: 'hint', text: 'What you send goes to everyone on the band. Each receiver builds the RTTY signal itself and decodes it as its own radio would: tune exactly onto a station to copy it.' }),
+        fp ? el('p', { class: 'hint', text: 'Decoder speed and shift are on the radio: tap the Bd and Hz readings in its display to step through them.' }) : el('div', { class: 'row' },
+          select({ label: 'Speed', value: String(decoderBaud), choices: DECODER_BAUDS.map((b) => ({ value: String(b), label: `${String(b)} Bd` })),
+            onChange: (v) => { decoderBaud = Number(v); rttyDemods.clear(); } }),
+          select({ label: 'Shift', value: String(decoderShift), choices: DECODER_SHIFTS.map((h) => ({ value: String(h), label: `${String(h)} Hz` })),
+            onChange: (v) => { decoderShift = Number(v); rttyDemods.clear(); } })),
+        el('p', { class: 'hint', text: `Members send at 45.45 Bd with 170 Hz shift. ${WX_CALL}, the practice weather broadcast, sends without a break on ${formatFrequency(WX_ON_AIR_HZ)} at ${String(WX_BAUD)} Bd with ${String(WX_SHIFT_HZ)} Hz shift: tune to it and the decoder switches to match, so the reports print. Set it back to read members.` }),
+        fp ? el('p', { class: 'hint', text: 'What you copy prints on the radio\'s display above, as on a real transceiver. Your own text shows in italics.' }) : rttyPane,
+        soundHint,
+        fp ? '' : el('p', { class: 'hint rx-legend' },
+          el('span', { class: 'rx-key-them', text: 'Amber' }), ': received from other stations. ',
+          el('span', { class: 'rx-key-mine', text: 'Grey' }), ': what you sent.'),
+        box,
+        el('div', { class: 'row' }, send, note));
+    }
+
     const accountPanelNode = el('section', { class: 'panel' },
       el('h2', { text: 'Signed in' }),
       el('p', { class: 'hint' },
@@ -1207,9 +2006,105 @@ export function bandView(ctx: Ctx): View {
         + 'account are all on the Settings tab.' }),
     );
 
-    wrap.append(
-      el('section', { class: 'panel' },
+    {
+      fp = buildFaceplate(skin, {
+        tune: (hz) => { setDial(dialHz + hz); },
+        next: (dir) => { (dir < 0 ? scanDown : scanUp).click(); },
+        mode: (m) => { if (m !== mode) { pendingDialHz = dialHz; onAirMode = m; render(); } },
+        find: () => { clearSpotButton.click(); },
+        listen: () => { listenButton.click(); },
+        cq: () => { cqButton.click(); },
+        // POWER is a real power switch (Mohammad, 11 Dec 2026): off takes you off the band, silences the
+        // band noise and darkens the radio; on lights it and joins the band again.
+        power: () => {
+          if (powered) { powered = false; radioOn = false; if (!left) leaveButton.click(); stopChain(); }
+          else {
+            powered = true; radioOn = true;
+            // The press is a user gesture, so the sound can start with it: no second step needed.
+            void ctx.ensureAudio().then((ok) => { if (ok && powered && socketState === 'open') ensureChain(); });
+            if (left) joinButton.click();
+          }
+          syncFace();
+        },
+        leave: () => { (left ? joinButton : leaveButton).click(); },
+        // RTTY decoder settings live on the radio (Mohammad, 11 Dec 2026): each tap steps to the next value.
+        rtty: (what) => {
+          if (what === 'baud') decoderBaud = DECODER_BAUDS[(DECODER_BAUDS.indexOf(decoderBaud) + 1) % DECODER_BAUDS.length] ?? decoderBaud;
+          else decoderShift = DECODER_SHIFTS[(DECODER_SHIFTS.indexOf(decoderShift) + 1) % DECODER_SHIFTS.length] ?? decoderShift;
+          rttyDemods.clear();
+          renderStrip();
+          syncFace();
+        },
+        // r26 (Mohammad): NOISE is a 4-position switch, one position per band-condition preset.
+        noise: (index) => {
+          const node = presetSelect.querySelector('select');
+          if (!node || index < 0 || index >= node.options.length || index === node.selectedIndex) return;
+          node.selectedIndex = index;
+          node.dispatchEvent(new Event('change'));
+        },
+        // r26: AF GAIN is a volume pot with an audio (log) taper over 40 dB; fully left is silence.
+        volume: (position) => {
+          const v = afVolume(position);
+          ctx.settings.audio.volume = v;
+          ctx.audio.update({ volume: v });
+          void ctx.saveSettings();
+        },
+      });
+      if (fp.slot) fp.slot.append(scope);
+    }
+    /** The radio's display and keys, from the band's state (a few times a second). */
+    function syncFace(): void {
+      matchWxDecoder();
+      if (!fp) return;
+      const ready = onAirModes();
+      const tx = spotHz !== null && transmitting();
+      fp.set({
+        freqHz: dialHz,
+        mode,
+        modes: MODE_ORDER.map((m) => ({ id: m, label: MODE_KEY_LABEL[m], live: ready.includes(m), since: MODES[m].since })),
+        baud: decoderBaud,
+        shift: decoderShift,
+        rate: mode === 'rtty' ? `${String(decoderBaud)} Bd · ${String(decoderShift)} Hz` : `FIL ${String(band.filterHz)} Hz`,
+        call: idInfo.text,
+        bandText: left ? 'left the band' : socketState === 'open' ? `on the band${socket.rttMs > 0 ? ` · ${String(socket.rttMs)} ms` : ''}` : (socketDetail || socketState),
+        plateCall: idInfo.text,
+        plateNote: idInfo.training ? 'training' : me.verified ? '' : 'unconfirmed',
+        onAir: stations.length,
+        left,
+        canAct: socketState === 'open' && powered,
+        powered,
+        calling: calling && spotHz === dialHz,
+        tx,
+        lockFlash: !tx && performance.now() < txLockUntil,
+        segment: [VIEW_CORE.startHz, VIEW_CORE.endHz],
+        bandName: '40 m',
+        noise: presetSelect.querySelector('select')?.value ?? '',
+        afPos: afPosition(ctx.settings.audio.volume),
+        noiseIndex: presetSelect.querySelector('select')?.selectedIndex ?? 0,
+      });
+    }
+
+    const noticeLine = el('div', { class: 'rf-notices', 'aria-live': 'polite' });
+    if (fp) ctx.toastHost = noticeLine;
+    const radioSection = fp
+      ? el('section', { class: 'panel' },
         el('h2', { text: 'On the air' }),
+        fp.node,
+        el('p', { class: 'rf-version', text: `CW · Digital · version ${typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev'}` }),
+        // r35 (Mohammad): messages, the contact line and the mode note sit under the radio, in a reserved
+        // place, so nothing above the radio comes and goes and the radio never moves while you work.
+        noticeLine,
+        statusRow,
+        modeRow(),
+        el('p', { class: 'hint', text: 'Drag the main dial round, use the wheel over it, or the step keys. Drag across the waterfall to jump. AF GAIN is the volume and NOISE the band conditions: turn them with a drag or the wheel. METER, 2D / 3D and LAMP are switches. The radio is chosen in Settings.' }),
+        el('div', { class: 'rf-classic-controls', hidden: true }, controls))
+      : null;
+    if (fp) syncFace();
+
+    wrap.append(
+      radioSection ?? el('section', { class: 'panel' },
+        el('h2', { text: 'On the air' }),
+        modeRow(),
         statusRow,
         scope,
         el('div', { class: 'band-legend' },
@@ -1220,8 +2115,11 @@ export function bandView(ctx: Ctx): View {
           el('span', { class: 'l-pass', text: 'your passband' })),
         el('div', { class: 'vfo' },
           el('div', { class: 'vfo-main' },
+            modeBank(),
             el('div', { class: 'dial-row' }, scanDown, downSteps, readout, upSteps, scanUp),
-            range),
+            range,
+            meter,
+            txLock),
           knob.node),
         el('p', { class: 'hint' },
           'Drag across the band, use the slider, the wheel, or the arrow keys on the readout (Shift for 100 Hz, '
@@ -1233,9 +2131,11 @@ export function bandView(ctx: Ctx): View {
         el('h2', { text: 'Heard' }),
         el('p', { class: 'hint', text: 'Strongest first, from where your dial is. Stations you cannot hear are not listed.' }),
         stationList,
-        presetSelect,
+        // r35 (Mohammad): on the drawn radios the NOISE switch shows and sets band conditions, and Settings
+        // has them too; this list stays for the plain layout only.
+        fp ? '' : presetSelect,
       ),
-      el('section', { class: 'panel' },
+      mode === 'rtty' ? rttyPanel() : el('section', { class: 'panel' },
         el('h2', { text: 'Your key' }),
         el('div', { class: 'row' }, key.lamp, turnLamp,
           el('span', { class: 'hint', text: 'Armed by Call CQ or Answer. Everyone on the band hears what you send; your contact hears it over the direct channel. In a contact your key is held while the other station is sending — contacts are over to over.' })),
@@ -1257,7 +2157,8 @@ export function bandView(ctx: Ctx): View {
     renderStrip();
     renderStations();
     renderControls();
-    socket.connect();
+    panelReady = true;
+    if (powered) socket.connect();
 
     return Object.assign(wrap, {
       dispose: () => {
@@ -1266,6 +2167,9 @@ export function bandView(ctx: Ctx): View {
         document.removeEventListener('visibilitychange', onVisible);
         window.clearInterval(reportTimer);
         window.clearInterval(turnTimer);
+        window.clearInterval(wxTimer);
+        window.clearInterval(crowdTimer);
+        dropCrowdVoices();
         reportLinks();
         endContact('you left the tab');
         socket.close();
@@ -1313,6 +2217,12 @@ export function bandView(ctx: Ctx): View {
   }
 
   let currentDispose: (() => void) | null = null;
+  /** The mode chosen on On air; kept while the tab is open. */
+  let onAirMode: ModeId = 'cw';
+  /** r29: where the dial goes when a mode change comes from a press on a station of that mode. */
+  let pendingDialHz: number | null = null;
+  /** The radio's POWER state; off whenever the tab opens, kept across mode changes. */
+  let radioOn = false;
   function render(): void {
     if (disposed) return;
     currentDispose?.();
@@ -1327,7 +2237,7 @@ export function bandView(ctx: Ctx): View {
       node.append(unconfirmedPanel(member));
       return;
     }
-    const panel = bandPanel(member);
+    const panel = bandPanel(member, onAirModes().includes(onAirMode) ? onAirMode : 'cw');
     currentDispose = panel.dispose;
     node.append(panel);
   }

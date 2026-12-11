@@ -23,6 +23,12 @@ export interface SpectrumStation {
   level: number;
   /** Key down at this instant. */
   on: boolean;
+  /**
+   * How wide this station is drawn, as a fraction of the display (A60). A
+   * PSK31 trace is narrower than CW and an SSTV picture far wider; absent,
+   * the station is drawn at the input's width, so CW is unchanged.
+   */
+  widthFrac?: number;
 }
 
 export interface SpectrumInput {
@@ -41,6 +47,11 @@ export interface SpectrumInput {
    * many pixels it is painted across.
    */
   widthFrac?: number;
+  /**
+   * A static crash in this row, 0..1 (r36): lightning is broadband, so the whole row flashes, more in
+   * the low end of the band as on a real 40 m waterfall.
+   */
+  crash?: number;
 }
 
 /** How wide a CW signal is on the display, as a fraction of the band. */
@@ -58,11 +69,13 @@ export function spectrumRow(input: SpectrumInput): Float32Array {
   for (let i = 0; i < input.bins; i += 1) {
     // Noise: floor with a spread that grows with the noise itself.
     const n = floor * (0.55 + input.random() * 0.9) * (0.8 + input.noise * 0.6);
-    row[i] = Math.min(1, n);
+    const c = input.crash ? input.crash * (0.55 + 0.45 * input.random()) * (1 - 0.3 * (i / input.bins)) : 0;
+    row[i] = Math.min(1, n + c);
   }
-  const sigma = (input.widthFrac ?? CW_WIDTH_FRAC) * input.bins;
+  const defaultFrac = input.widthFrac ?? CW_WIDTH_FRAC;
   for (const s of input.stations) {
     if (!s.on || s.level <= 0) continue;
+    const sigma = (s.widthFrac ?? defaultFrac) * input.bins;
     const centre = s.frac * input.bins;
     const reach = Math.ceil(sigma * 4);
     const from = Math.max(0, Math.floor(centre - reach));

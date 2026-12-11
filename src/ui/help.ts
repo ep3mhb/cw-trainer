@@ -148,6 +148,7 @@ export function helpView(ctx: Ctx): View {
     ['report', 'Reading your sending report'],
     ['qso', 'Making a contact'],
     ['band', 'Working other members on the air'],
+    ['digital', 'Digital modes'],
     ['codes', 'Q codes, abbreviations and prosigns'],
     ['glossary', 'Glossary'],
     ['trouble', 'When something is not working'],
@@ -660,22 +661,24 @@ export function helpView(ctx: Ctx): View {
       el('h3', { text: 'The On air tab, in one minute' }),
       el('ol', { class: 'steps' },
         el('li', { text: 'Sign in, or create an account. Press “Enable sound” if you have not already.' }),
-        el('li', { text: 'The band scope is the band, 7 000 to 7 040 kHz, drawn as an SDR draws it: a spectrum ' +
+        el('li', { text: 'The band scope is the band, 7 000 to 7 050 kHz (in RTTY it zooms on 7 040 to 7 050 while you are there), drawn as an SDR draws it: a spectrum ' +
           'along the top and a waterfall beneath, scrolling down. A station shows as a peak and a bright trace ' +
           'only while its key is down, so you see the dits and dahs go by \u2014 the display shows the code being ' +
           'sent, not a carrier that never moves. The noise floor follows the band conditions you choose. Each ' +
           'station carries its callsign above the glass; amber means you can hear it from where you are, a ' +
-          'green ring means it is calling CQ, the red line is your dial and the lighter strip either side of it ' +
-          'is your passband. Stations on or near the same frequency share one label \u2014 the strongest two by ' +
+          'green ring means it is calling CQ, and the yellow outline in the black strip under the waterfall is ' +
+          'your passband, with a thin yellow line at your frequency. Stations on or near the same frequency share one label \u2014 the strongest two by ' +
           'name and “+3” for the rest, as a pile-up \u2014 and the Heard list below names them all. ' +
           'Drag across the glass to tune, or press a station\u2019s marker to land on it.' }),
-        el('li', { text: 'The tuning knob beside the readout is the VFO: drag round it and the dial follows, one ' +
+        el('li', { text: 'The main dial on the radio controls the VFO: drag round it and the frequency follows, one ' +
           'full turn to the kilohertz, in 10 Hz steps; hold Shift for 100 Hz steps. The wheel and the arrow keys ' +
-          'work on it too. For jumps, the buttons beside the readout step 10 Hz, 100 Hz and 1 kHz and the slider ' +
-          'sweeps the whole band. “\u25c2 Next” and “Next \u25b8” are a signal scan: they jump the dial down or up to ' +
+          'work on it too. For jumps, the step keys beside it move 10 Hz, 100 Hz and 1 kHz. “\u25c2 Next” and “Next \u25b8” are a signal scan: they jump the dial down or up to ' +
           'the nearest other station you could hear once tuned to it, landing exactly on its frequency \u2014 a ' +
           'station too weak for your receiver is skipped, one outside your passband still counts, and if there is ' +
           'nobody in that direction nothing happens. Hop with Next, then finish with the knob.' }),
+        el('li', { text: 'The S-meter in the radio\u2019s display shows the strength of what your receiver hears, S1 to S9 and ' +
+          'then in decibels above S9, up to S9+40 dB. It rests on the band noise (about S2 on a quiet band), rises when a station in your ' +
+          'passband is sending and falls back slowly when it stops; tune off a station and it drops.' }),
         el('li', { text: '“Heard” lists what is audible from where you are, loudest first, each with a signal ' +
           'bar \u2014 a station too weak or too far off is simply not there, as on the air. “Zero-beat” puts ' +
           'your dial exactly on someone. A caller off your dial is still named, with a “Tune to” button, ' +
@@ -686,10 +689,34 @@ export function helpView(ctx: Ctx): View {
           'direct connection is set up (a few seconds; “connecting” then “connected” in the status row) and ' +
           'your key is armed. Then work them as you would on the air.' }),
         el('li', { text: '“End contact” closes it and it goes into both logs. “Leave the band” takes you off the ' +
-          'air; nobody hears you and you hear nobody until you come back.' }),
+          'air; nobody hears you and you hear nobody until you press “Join the band”, which takes its place.' }),
+        el('li', { text: 'As on a real radio, you transmit where your dial is: tune while on the band and your signal ' +
+          'moves with you. While you transmit (key down, your over still running, or an RTTY message going out) ' +
+          'the main dial, step keys, scope drag and wheel are locked and the TX LOCK lamp on the radio lights. ' +
+          'Tune again once your over ends.' }),
         el('li', { text: 'On a phone or tablet the key pad is your paddle: the left half is dit, the right half ' +
           'dah, and two thumbs squeeze exactly as two paddles do. In straight-key mode the whole pad is the key. ' +
           'The same pad works on the Send and QSO tabs.' })),
+
+      el('h3', { text: 'Choosing your radio' }),
+      el('p', { text: 'Version 0.16.0 draws the On air tab as a real transceiver. Settings \u2192 Radio interface offers three, '
+        + 'with a picture of the one you pick. Every radio works the band the same way; only the look and the controls differ.' }),
+      el('ul', {},
+        el('li', { text: 'Desk transceiver: colour display with the spectrum and waterfall, a big main dial, step and Next keys on the right, '
+          + 'Find, Listen, Call CQ and Leave the band under the display, POWER, AF GAIN, NOISE and the sockets on the left.' }),
+        el('li', { text: 'Field portable: olive case, cream display with a monochrome scope, an analog meter beside it, MODE and TUNE rows, '
+          + 'and POWER, LAMP, AF GAIN, NOISE and the sockets along the bottom.' }),
+        el('li', { text: 'Handheld: the desk radio stacked for a narrow screen. A phone always gets this one in place of the desk or field radio.' })),
+      el('p', { text: 'Controls on every radio: drag round the main dial (one turn is 1 kHz, in 10 Hz steps), use the wheel over it, or '
+        + 'press it and use the arrow keys. The radio is switched off each time you open On air: press POWER once to switch it on and join the band. POWER switches the radio off and on: off, the display and lamps go dark, the band noise stops, you leave the band and only POWER answers; on, it joins the band again. Leave the band and Join the band work with the radio left on. AF GAIN is '
+        + 'the volume and NOISE the band conditions: turn them with a drag or the wheel. The MODE keys change how the radio receives and keep your frequency: the dial tunes the whole band in any mode, as on a real radio, and you send only in your mode\u2019s part (CW 7 000 to 7 040, RTTY 7 040 to 7 050 kHz); '
+        + 'red keys are modes still to come, marked with their version, and do nothing yet. A/B (a second VFO) comes in 0.17.' }),
+      el('p', { text: 'Switches: METER changes the S-meter between the digital bar and the analog needle (desk). 2D / 3D changes the '
+        + 'waterfall between the flat view and the 3D view, where the last seconds of the spectrum stand in rows. LAMP lights the display '
+        + 'for a dark room and dims the rest of the radio; press it again to turn it off. The radio remembers these.' }),
+      el('p', { text: 'In RTTY, everything you copy on the air (other members, their CQs and the A0WX weather broadcast) prints in the '
+        + 'radio\u2019s display, the last three lines, as on a real transceiver; your own text shows in italics. The decoder\u2019s speed and shift are the Bd and Hz readings in the display: tap one to step to the next value (for A0WX, 50 Bd and 450 Hz). Transmitting, the meter '
+        + 'reads output power (Po) and the TX lamp lights; the dial is locked until your over ends.' }),
       el('p', { class: 'hint' },
         'Contacts are over to over: a fifth of a second or more of buffering makes true break-in impossible, ' +
         'so the application holds your key while the other station is sending and for two and a half seconds ' +
@@ -716,8 +743,8 @@ export function helpView(ctx: Ctx): View {
         'are tuned onto them, higher when your dial is low, lower when it is high. Getting a station to ' +
         'sound right is zero-beating, and it is the skill this interface exists to teach.'),
       el('p', {},
-        'The band-conditions engine from the QSO tab applies here as well: the “Band conditions” choice ' +
-        'under the Heard list puts the same noise floor and static under every station you hear, through ' +
+        'The band-conditions engine from the QSO tab applies here as well: the radio\u2019s NOISE switch (also under ' +
+        'Settings \u2192 Radio interface) puts the same noise floor and static under every station you hear, through ' +
         'the same receiver filter, so a contact is worked in noise rather than in a silent room and narrowing ' +
         'the filter quietens the band exactly as it does on your drills, and the fading (QSB) of the preset ' +
         'you choose rides on every station you hear. The stations themselves are at the level the Heard list ' +
@@ -1004,6 +1031,59 @@ export function helpView(ctx: Ctx): View {
         'Practise them: choose the “Prosigns” lesson on the Receive tab to learn the sounds, and send them ' +
         'yourself on the Send tab. They are short, there are only a handful, and getting them right is most ' +
         'of what makes a contact sound competent.'),
+    ),
+
+    section(
+      'help-digital',
+      'Digital modes',
+      el('p', {},
+        'The Digital tab is where the digital modes live. RTTY is ready now; PSK31, Feld Hell, SSTV and FT8 follow one at a time, in that order. '
+        + 'A mode appears there only when it is ready; until then it is not shown at all. Digital modes record '
+        + 'your progress but carry no certificate, and nothing about them changes your Morse course.'),
+      el('h3', { text: 'Clock check' }),
+      el('p', {},
+        'FT8 sends in 15-second periods that start on the clock, so a station whose clock is more than a '
+        + 'second or two out is not decoded by anyone. “Check my clock” asks the server for its time five '
+        + 'times, keeps the quickest answer, and tells you how far your clock is fast or slow. Within half a '
+        + 'second is good. Beyond a second, set your computer or phone to set its time automatically and check again.'),
+      el('h3', { text: 'Practice station' }),
+      el('p', {},
+        'Choose a mode and the practice station lets you send to yourself, or work a robot station. What you type, or what a '
+        + 'macro puts in the transmit box, is turned into the real signal, given the noise of the strength you '
+        + 'choose, and decoded. You hear it, see it on the waterfall at its real width, and read the copy as a '
+        + 'distant station would. Ctrl+Enter (⌘+Enter on a Mac) sends. The macros fill in your callsign, '
+        + 'their call and the report; a field left empty stays visible in angle brackets, so nothing is sent with a gap in it.'),
+      el('h3', { text: 'RTTY' }),
+      el('p', {},
+        'RTTY is the first digital mode. The RTTY panel on the Digital tab has three lessons, each kept on the Progress '
+        + 'tab. “Tune the signal”: move the Receive frequency until the two peaks sit on the decoder\u2019s amber '
+        + 'marks, press Listen, then Check; within 15 Hz the decoder copies, and you can check again until it does. '
+        + '“Normal or reversed”: listen, watch the copy, and say whether the station needs Reverse. “Copy a contest '
+        + 'exchange”: log the station\u2019s call and serial number from a noisy exchange.'),
+      el('p', {},
+        'On the On air tab, press the RTTY key in the MODE row on the radio and tune into the RTTY part of the band, 7 040 to '
+        + '7 050 kHz; the radio decodes RTTY, and the key panel becomes an RTTY panel: type in the transmit box, then press Send or Ctrl+Enter. '
+        + 'Everyone on the band receives it and decodes it as their own radio would, so tune exactly onto a station to '
+        + 'copy it. In your receive pane, amber is what you receive and grey is what you sent. Keys for modes still '
+        + 'to come are dimmed and show the version that brings them.'),
+      el('h3', { text: 'Weather broadcast' }),
+      el('p', {},
+        'The Weather broadcast panel on the Digital tab is a practice station, A0WX, that sends weather reports in '
+        + 'RTTY without a break, as weather stations on the short-wave bands do. It uses 50 Bd and a 450 Hz shift, '
+        + 'not the amateur 45.45 Bd and 170 Hz. Press Listen, tune until the two peaks sit on the amber marks, then '
+        + 'set the decoder\u2019s Speed and Shift until the copy reads clearly.'),
+      el('p', {},
+        'A0WX sends the live weather for the city you choose under Weather broadcast on the Settings tab (type a city or '
+        + 'country to find it among 205, or open the full list): sky, '
+        + 'temperature, humidity, wind, pressure and tomorrow\u2019s forecast. Our server fetches it from Open-Meteo '
+        + '(open-meteo.com, weather data under CC BY 4.0); only the city you chose is sent. If the server or Open-Meteo '
+        + 'cannot be reached, A0WX sends made-up sea-area practice reports instead; only a live bulletin ends with LIVE DATA FROM OPEN-METEO.COM.'),
+      el('p', {},
+        'A0WX is also on the air: it sends without a break on 7 048.50 kHz, seen and heard in any mode and decoded in RTTY, near the top '
+        + 'of the RTTY segment. Real weather stations are outside the amateur bands; this one is inside so the radio '
+        + 'can reach it. In RTTY, click its mark or tune there: the decoder switches to 50 Bd and 450 Hz by itself (a short '
+        + 'note says so) and the reports print. To read other members again, tap the Bd and Hz readings in the display '
+        + 'to step back to 45.45 Bd and 170 Hz. Leave the band and it goes quiet with everyone else.'),
     ),
 
     section(

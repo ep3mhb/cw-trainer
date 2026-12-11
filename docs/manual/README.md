@@ -28,6 +28,10 @@ npm install            # fonts, pinned in this folder's package.json
 
 # 1. Screenshots — against the local stack (server on :8080, preview on :4173,
 #    ADMIN_CALLSIGN=T3ST; see docs/TESTING.md). Writes docs/manual/shots/.
+#    The server also needs APP_ORIGIN=http://localhost:4173 and
+#    PUBLIC_ORIGIN=http://localhost:8080 (CORS), and since 0.11 the T3ST
+#    account must have email_confirmed = true in the database before it can
+#    join the band and see ADMIN (10 December 2026).
 PW_EXECUTABLE=<chromium> node --experimental-strip-types screenshots.mjs
 PW_EXECUTABLE=<chromium> node screenshot-log.mjs <email of a member with a logged contact>
 PW_EXECUTABLE=<chromium> node exam-offer-shot.mjs      # figure 5
@@ -138,6 +142,22 @@ space; this was confirmed by building both ways and comparing page counts
 - Control names are given in **bold**, exactly as on screen, in both
   languages — the Persian manual keeps the English labels so a reader can find
   the control.
+- Navigation (10 December 2026, as in the other RESONIK manuals): every
+  entry on the contents page is a link that jumps to its chapter or section,
+  and every page after the contents page carries a coloured **Contents** word
+  in the footer that links back to it. `build.mjs` makes the first with
+  ordinary `#c{n}` / `#s{n.m}` links, the second with `contents-links.py`
+  (python3 + pypdf) after Chromium writes the PDF. The web edition does the
+  same with the contents list on every page. Keep both when changing the build.
+- Digital modes (10 December 2026, Mohammad): every mode's section opens
+  with how the mode works in the real world: how it works on the air, the
+  equipment needed (transceiver, sound-card interface or the radio's own
+  USB audio, software, antenna), and where possible a photo from a source
+  that allows reuse (public domain or a Creative Commons licence), credited
+  in the caption with author, licence and source. Then how to use it in the
+  trainer. Terms come from `docs/digital-modes-wordlist.md`; the glossary
+  entries for a mode name their sources (for RTTY: ITU-T S.1, ITU-T
+  Recommendations, ARRL).
 - Inline markup: `**bold**`, `` `code` `` (LTR, isolated), `<kbd>Key</kbd>`.
 - Block types: string (paragraph), `note` (kinds: default, `warn`, `good`),
   `steps`, `ul`, `fig`/`figrow`, `table` (with `mono` column indexes), `pre`
@@ -184,3 +204,38 @@ the sake of a number on a cover.
 *content* changes to describe a new state of the application, not when it
 happens to ship inside a release. A reader comparing the cover to Help → About
 may therefore see two different numbers, and that is correct.
+
+## Page layout (10 Dec 2026, Mohammad: "act as newspaper editor")
+
+- No page is left mostly empty in the middle of a chapter. `build.mjs` lays the pages out automatically: when a page ends early because a figure did not fit, the figure is moved below the text that follows it, or scaled to fit the gap if it loses little (never below about 60 %). A chapter that would end with a few lines alone on a page is set slightly tighter (line spacing, figure height). The build log lists each change as `layout <lang> rN: ...`.
+- Headings stay with what follows them; paragraphs keep at least 3 lines at a page top or bottom.
+- Cover: no frame around the upper part (same background as the page). The cover picture is `shots-jpg/cover-radio.jpg`: the On air radio (status row, band, readout, S-meter, knob, buttons) drawn by `cover-art/radio.html` around a busy-band panorama from `cover-art/radio_band.py`, screenshot with `cover-art/shot.mjs`. It is an illustration in the app's style, not a screenshot (paths in those files are the cloud container's). `cover-band.py` / `cover-band.jpg` are the first, band-only version.
+
+## Technical terms in translation (10 Dec 2026, Mohammad)
+
+Standing rule: standard technical Persian (and Arabic), with internationally
+recognised radio terms kept in parentheses, e.g. «نشانگر شدت سیگنال (S-meter)»,
+«نوسان‌ساز فرکانس متغیر (VFO)», «صدای راهنمای ارسال (Sidetone)», «فراخوان عمومی (CQ)».
+The term table is Section 0 of `docs/digital-modes-wordlist.md`. In RTL text,
+write "+20 dB over S9" as `S9+20` so the sign stays on the left of the number.
+Audible pitch in Persian is «زیرتر» / «بم‌تر», never «بالاتر» / «پایین‌تر» (those remain for radio frequency, speed and meter readings).
+
+## UI labels in Persian and Arabic (10 Dec 2026, Mohammad)
+
+English interface labels go on their own lines with a gloss (`kv` block: label, gloss); the
+prose around them is uninterrupted RTL text that uses the gloss, with no English inside the
+sentence. An English on-screen message goes on its own line (`pre`). Older chapters still put
+**English labels** inline in Persian/Arabic sentences; convert them when a section is revised.
+
+## Before a review PDF is sent (10 Dec 2026, Mohammad)
+The full checklist is in `Mikroutik/CLAUDE.md`, section "Manuals and review PDFs". In short:
+retake every screenshot affected by a UI change, with realistic content in panes (never empty
+black boxes); check cover, version, footer and every "coming in version X" line against the
+release plan; every English section present in FA and AR with matching figure numbers; no
+near-empty pages or stranded headings; RTL section numbers keep their space before a Latin
+title (build.mjs isolates `h2 .n`); translations complete and in his term table; show new UI
+or images to him before they go in a PDF.
+
+## 0.16.0 radios and RTTY (11 Dec 2026)
+
+Chapter 7 rewritten for the three On air radios (desk, field, handheld): power, display, scope, tuning, AF GAIN / NOISE / LAMP, messages under the radio. Chapter 8.5 RTTY complete in EN, FA and AR (on air, decode in the display, A0WX). Settings 10.2 Radio interface and 10.3 Weather broadcast added, so later Settings sections moved by two (key mapping 10.5, records 10.8). Figures retaken from the 0.16.0 local kit with `shots-0.16.mjs` (app :4180, server :8090, Node Playwright), converted as in crops.py (0.75 above 800 px). knob/vfo/scope figures retired to archive/shots-2026-12-11-before-radios. Figure numbers are sequential in document order in all three files.

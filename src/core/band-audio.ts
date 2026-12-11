@@ -52,6 +52,8 @@ export class BandChain {
   private crashSource: AudioBufferSourceNode | null = null;
 
   private settings: BandSettings;
+  /** The latest static crash, so the waterfall can flash with the sound (r36). */
+  lastCrash: { atS: number; level: number; endS: number } = { atS: -1, level: 0, endS: -1 };
   private startedAt = 0;
   private nextTickAt = 0;
   private running = false;
@@ -129,7 +131,7 @@ export class BandChain {
     this.noiseSource.connect(this.noiseGain);
     this.noiseSource.start();
 
-    this.crashSource = this.makeNoiseSource(1);
+    this.crashSource = this.makeNoiseSource(1, 0.35);
     this.crashSource.connect(this.crashGain);
     this.crashSource.start();
 
@@ -154,12 +156,22 @@ export class BandChain {
 
       const { hit, level } = crashIn(TICK_S, this.settings, this.random);
       if (hit) {
-        // A crash is a short burst with a fast attack and a quick decay.
+        // A crash is a lightning discharge heard far away: a crackle of a few sharp bursts with fast
+        // attacks and quick decays inside a fifth of a second (r36, was one soft thump).
         const g = this.crashGain.gain;
-        g.setValueAtTime(0, at);
-        g.linearRampToValueAtTime(level * 0.5, at + 0.004);
-        g.exponentialRampToValueAtTime(0.0001, at + 0.06 + this.random() * 0.12);
-        g.setValueAtTime(0, at + 0.2);
+        const parts = 2 + Math.floor(this.random() * 4);
+        let t = at;
+        g.setValueAtTime(0, t);
+        for (let i = 0; i < parts; i += 1) {
+          const peak = level * (i === 0 ? 0.55 : 0.2 + 0.35 * this.random());
+          g.linearRampToValueAtTime(peak, t + 0.002);
+          const end = t + 0.012 + this.random() * 0.05;
+          g.exponentialRampToValueAtTime(0.0001, end);
+          t = end + this.random() * 0.03;
+          g.setValueAtTime(0.0001, t);
+        }
+        g.setValueAtTime(0, t + 0.01);
+        this.lastCrash = { atS: at, level, endS: t };
       }
       this.nextTickAt += TICK_S;
     }
@@ -201,15 +213,16 @@ export class BandChain {
    * low end. A one-pole filter on white noise is a cheap approximation and
    * close enough to sound like a receiver rather than a synthesiser.
    */
-  private makeNoiseSource(seconds: number): AudioBufferSourceNode {
+  private makeNoiseSource(seconds: number, smooth = 0.97): AudioBufferSourceNode {
     const length = Math.floor(this.ctx.sampleRate * seconds);
     const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
     let last = 0;
     for (let i = 0; i < length; i += 1) {
       const white = this.random() * 2 - 1;
-      last = 0.97 * last + 0.03 * white;
-      data[i] = last * 3.2;
+      last = smooth * last + (1 - smooth) * white;
+      // Scaled so the smoothing does not change the loudness much (r36: crashes are crisper, less low thump).
+      data[i] = last * (smooth > 0.9 ? 3.2 : 1.1);
     }
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;

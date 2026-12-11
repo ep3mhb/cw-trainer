@@ -369,4 +369,28 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
       'The identifier issued to a licensed station, such as A65XY. It is yours alone and it is a legal ' +
       'requirement to identify with it on the air.',
   },
+  {
+    term: 'S-meter',
+    definition:
+      'The receiver\u2019s signal-strength meter, in the display of the On air radio: S1 to S9 in 6 dB steps, ' +
+      'then dB over S9. It rests on the band noise and rises when a station in your passband is sending.',
+  },
+  {
+    term: 'RTTY',
+    definition:
+      'Radioteletype: text sent as two tones, Mark (the higher) and Space, 170 Hz apart, at 45.45 baud in the ' +
+      'five-bit ITA2 code. The oldest digital mode on the amateur bands and still the busiest in contests.',
+  },
+  {
+    term: 'LTRS and FIGS',
+    definition:
+      'The two RTTY codes that switch between letters and figures, since five bits give only 32 codes. ' +
+      'Most receivers go back to letters after a space (Unshift on space).',
+  },
+  {
+    term: 'Reverse',
+    definition:
+      'The RTTY receiver switch that swaps Mark and Space, for a station whose tones are the wrong way round. ' +
+      'Without it the copy is nonsense.',
+  },
 ];

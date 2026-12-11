@@ -11,9 +11,12 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { failureText, sentence } from '../src/ui/dom';
 
-const ROOT = new URL('../src/', import.meta.url).pathname;
+// fileURLToPath, not .pathname: the project folder's name has a space in it
+// ("RESONIK CW Trainer"), which .pathname leaves as %20.
+const ROOT = fileURLToPath(new URL('../src/', import.meta.url));
 const FILES = [
   ...readdirSync(join(ROOT, 'ui')).filter((f) => f.endsWith('.ts')).map((f) => join(ROOT, 'ui', f)),
   join(ROOT, 'main.ts'),

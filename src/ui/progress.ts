@@ -7,6 +7,8 @@
  * this view rather than a footnote.
  */
 
+import { summariseResults } from '../core/digital-progress';
+import { MODES } from '../core/modes';
 import {
   characterStats, characterStatsToCsv, confusionMatrix, sessionsToCsv,
   type Attempt, type SessionRecord,
@@ -15,6 +17,18 @@ import { badge, clear, downloadText, el } from './dom';
 import { api } from '../net/api';
 import type { SendingRecord } from '../storage/schema';
 import type { Ctx, View } from './context';
+
+/** What each digital exercise is called on screen. */
+const SKILL_NAMES: Record<string, string> = {
+  'clear-spot': 'Choose a clear spot',
+  trace: 'Click onto the trace',
+  drive: 'Audio drive',
+  clock: 'Clock check',
+  'robot-qso': 'Contact with a robot station',
+  'rtty-tune': 'Tune the signal',
+  'rtty-reverse': 'Normal or reversed',
+  'rtty-exchange': 'Copy a contest exchange',
+};
 
 export function progressView(ctx: Ctx): View {
   const node = el('div');
@@ -347,6 +361,31 @@ export function progressView(ctx: Ctx): View {
     }
   }
 
+  /**
+   * A60: the digital modes, progress only (no certificates). Hidden until the
+   * member has done a round of any digital exercise.
+   */
+  const digitalPanel = el('section', { class: 'panel', hidden: true });
+  async function loadDigital(): Promise<void> {
+    const rows = summariseResults(await ctx.store.digitalResults());
+    clear(digitalPanel);
+    digitalPanel.hidden = rows.length === 0;
+    if (rows.length === 0) return;
+    const table = el('table', { class: 'grid' },
+      el('thead', {}, el('tr', {}, ...['Mode', 'Exercise', 'Rounds', 'Right', 'Last 10', 'Last done'].map((h) => el('th', { text: h })))),
+      el('tbody', {}, ...rows.map((r) => el('tr', {},
+        el('td', { text: r.mode === 'common' ? 'All modes' : MODES[r.mode].label }),
+        el('td', { text: SKILL_NAMES[r.skill] ?? r.skill }),
+        el('td', { class: 'num', text: String(r.rounds) }),
+        el('td', { class: 'num', text: String(r.right) }),
+        el('td', { class: 'num', text: `${String(Math.round(r.recent * 100))}%` }),
+        el('td', { text: new Date(r.lastAt).toLocaleDateString() }),
+      ))));
+    digitalPanel.append(el('h2', { text: 'Digital modes' }),
+      el('p', { class: 'hint', text: 'Your rounds of the exercises on the Digital tab. Progress only: the digital modes carry no certificate.' }),
+      el('div', { class: 'scroll-x' }, table));
+  }
+
   node.append(
     acrossPanel,
     el('section', { class: 'panel' }, el('h2', { text: 'Progress' }), headline,
@@ -359,9 +398,11 @@ export function progressView(ctx: Ctx): View {
     el('section', { class: 'panel' }, el('h2', { text: 'Per character' }), charTable),
     el('section', { class: 'panel' }, el('h2', { text: 'Session history' }), historyTable),
     el('section', { class: 'panel' }, el('h2', { text: 'Sending history' }), sendingTable),
+    digitalPanel,
   );
 
   const refresh = async (): Promise<void> => {
+    await loadDigital();
     await load();
     await loadAcross();
   };

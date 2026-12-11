@@ -102,7 +102,8 @@ export class BandSocket {
       const why = this.closeReason ?? (event.reason || 'connection lost');
       this.closeReason = null;
       if (this.wanted) this.scheduleRetry(why);
-      else if (this.state !== 'refused') this.set('closed', 'disconnected');
+      // After close() the state already says why ("left the band"); keep it.
+      else if (this.state !== 'refused' && this.state !== 'closed') this.set('closed', 'disconnected');
     });
     ws.addEventListener('error', () => {
       // 'close' follows and carries the retry.

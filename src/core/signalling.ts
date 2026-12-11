@@ -37,6 +37,8 @@
  */
 
 import type { Station, StationAbout } from './tuning';
+import { MAX_SYMBOL_TEXT, carriesSymbols } from './digital-link';
+import { isModeId, type ModeId } from './modes';
 
 /** Bumped whenever a message shape changes. The server refuses a mismatch. */
 export const PROTOCOL_VERSION = 1;
@@ -65,7 +67,11 @@ export type Signal =
 export type ClientMessage =
   /** `token` is the session from the accounts API; the callsign is what the server tells us it is. */
   | { kind: 'hello'; v: number; token: string }
-  | { kind: 'spot'; frequencyHz: number; calling: boolean }
+  /**
+   * `mode` (A60) is absent for CW. The server holds the spot inside that
+   * mode's part of the band (`modes.ts`).
+   */
+  | { kind: 'spot'; frequencyHz: number; calling: boolean; mode?: ModeId }
   /**
    * One key transition, as link.ts's KeyPacket. The server fans it out to
    * everyone else on the band (`keying`), so a member tuning across hears a
@@ -74,6 +80,19 @@ export type ClientMessage =
    */
   | { kind: 'key'; seq: number; t: number; down: boolean }
   | { kind: 'signal'; to: PeerId; payload: Signal }
+  /**
+   * A60: a chunk of a text mode or an FT8 message, as digital-link.ts's
+   * SymbolPacket. Fanned out like `key`, so a member tuning across hears an
+   * RTTY CQ as they would a CW one. Pictures never come this way.
+   */
+  | { kind: 'sym'; seq: number; t: number; mode: ModeId; text: string; end?: true }
+  /**
+   * A60: the member has sent a picture of their own to another member over
+   * the data channel. Only this record reaches the server — file name, size
+   * and, from the connection, who and when — for the administrator's report.
+   * The picture itself never does.
+   */
+  | { kind: 'picture'; fileName: string; size: number }
   | { kind: 'report'; about: PeerId; reason: string; transcript: string }
   /**
    * What this receiver's link to one station has been doing (link.ts stats),
@@ -140,6 +159,8 @@ export type ServerMessage =
   | { kind: 'band'; stations: Station[] }
   /** Another station's key moved. Play it at the pitch tuning.ts gives it. */
   | { kind: 'keying'; peer: PeerId; seq: number; t: number; down: boolean }
+  /** A60: another station's digital chunk. Run it through the modem locally. */
+  | { kind: 'symbols'; peer: PeerId; seq: number; t: number; mode: ModeId; text: string; end?: true }
   | { kind: 'signal'; from: PeerId; payload: Signal }
   | { kind: 'gone'; peer: PeerId }
   | { kind: 'pong'; t: number }
@@ -157,6 +178,17 @@ const bool = (v: unknown): v is boolean => typeof v === 'boolean';
 export const MAX_REASON = 280;
 /** A contact's decoded transcript, attached to a report so a moderator can read it. */
 export const MAX_TRANSCRIPT = 8000;
+/** A60: longest file name kept in the picture report. */
+export const MAX_FILE_NAME = 200;
+
+const TEXT_OK = /^[\x20-\x7E\r\n]*$/;
+/** A60: the fields of a symbol chunk, checked the same way in both directions. */
+function symbolFields(value: Record<string, unknown>): { seq: number; t: number; mode: ModeId; text: string; end?: true } | null {
+  if (!num(value.seq) || !Number.isInteger(value.seq) || value.seq < 0 || !num(value.t)) return null;
+  if (!isModeId(value.mode) || !carriesSymbols(value.mode)) return null;
+  if (!str(value.text) || value.text.length > MAX_SYMBOL_TEXT || !TEXT_OK.test(value.text)) return null;
+  return { seq: value.seq, t: value.t, mode: value.mode, text: value.text, ...(value.end === true ? { end: true as const } : {}) };
+}
 
 function parseIce(value: unknown): IceCandidate | null {
   if (!isObject(value) || !str(value.candidate)) return null;
@@ -198,6 +230,7 @@ function parseStation(value: unknown): Station | null {
     calling: bool(value.calling) ? value.calling : false,
     ...(value.unconfirmed === true ? { unconfirmed: true } : {}),
     ...(isObject(value.about) ? { about: parseAbout(value.about) } : {}),
+    ...(isModeId(value.mode) && value.mode !== 'cw' ? { mode: value.mode } : {}),
   };
 }
 
@@ -248,6 +281,11 @@ export function parseServerMessage(value: unknown): ServerMessage | null {
       return str(value.peer) && num(value.seq) && num(value.t) && bool(value.down)
         ? { kind: 'keying', peer: value.peer, seq: value.seq, t: value.t, down: value.down }
         : null;
+    case 'symbols': {
+      if (!str(value.peer)) return null;
+      const fields = symbolFields(value);
+      return fields ? { kind: 'symbols', peer: value.peer, ...fields } : null;
+    }
     case 'gone':
       return str(value.peer) ? { kind: 'gone', peer: value.peer } : null;
     case 'pong':
@@ -278,8 +316,21 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
         : null;
     case 'spot':
       return num(value.frequencyHz)
-        ? { kind: 'spot', frequencyHz: value.frequencyHz, calling: bool(value.calling) ? value.calling : false }
+        ? {
+            kind: 'spot', frequencyHz: value.frequencyHz, calling: bool(value.calling) ? value.calling : false,
+            ...(isModeId(value.mode) && value.mode !== 'cw' ? { mode: value.mode } : {}),
+          }
         : null;
+    case 'sym': {
+      const fields = symbolFields(value);
+      return fields ? { kind: 'sym', ...fields } : null;
+    }
+    case 'picture': {
+      if (!str(value.fileName) || !num(value.size) || !Number.isInteger(value.size) || value.size < 0) return null;
+      // Control characters out, so the name prints safely in the report.
+      const fileName = value.fileName.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, MAX_FILE_NAME);
+      return fileName === '' ? null : { kind: 'picture', fileName, size: value.size };
+    }
     case 'key':
       return bool(value.down) && num(value.seq) && num(value.t)
         ? { kind: 'key', seq: value.seq, t: value.t, down: value.down }

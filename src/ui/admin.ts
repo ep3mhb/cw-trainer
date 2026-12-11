@@ -21,7 +21,7 @@
  */
 
 import { describeIdentifier } from '../core/callsign';
-import { api, type AdminAction, type AdminMember, type MemberInfo, type ReportRecord } from '../net/api';
+import { api, type AdminAction, type AdminMember, type MemberInfo, type PictureRecord, type ReportRecord } from '../net/api';
 import { clear, el, failureText } from './dom';
 import type { Ctx, View } from './context';
 
@@ -56,6 +56,7 @@ function adminPanel(ctx: Ctx, me: MemberInfo): { node: HTMLElement; reload: () =
   const deletedSummary = el('summary', { class: 'hint', text: 'Deleted accounts' });
   const deletedBox = el('details', { class: 'admin-deleted' }, deletedSummary, deletedList);
   const reportList = el('div', { class: 'admin-list' });
+  const pictureList = el('div', { class: 'admin-list' });
   const reload = el('button', { class: 'btn', text: 'Refresh' });
 
   let members: AdminMember[] = [];
@@ -244,7 +245,45 @@ function adminPanel(ctx: Ctx, me: MemberInfo): { node: HTMLElement; reload: () =
     }
   }
 
+  /**
+   * A60: the SSTV picture report. Only what the server holds: the file's
+   * name, its size, when and by whom. The picture went member to member and
+   * was never on the server. Loaded apart from the members, so that a server
+   * without the route (before 0.12.0) costs this list, not the whole tab.
+   */
+  // The tab loads once when built and again when shown, so two loads can be in
+  // flight: only the latest may write, or the list appears twice.
+  let picturesRun = 0;
+  async function loadPictures(): Promise<void> {
+    const run = ++picturesRun;
+    let pictures: PictureRecord[];
+    try {
+      pictures = (await api.adminPictures()).pictures;
+    } catch (error) {
+      if (run !== picturesRun) return;
+      clear(pictureList);
+      pictureList.append(el('p', { class: 'hint', text: failureText(error, 'Could not load the picture report.') }));
+      return;
+    }
+    if (run !== picturesRun) return;
+    clear(pictureList);
+    if (pictures.length === 0) {
+      pictureList.append(el('p', { class: 'hint', text: 'No pictures sent yet.' }));
+      return;
+    }
+    const kb = (n: number): string => `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
+    for (const p of pictures.slice(0, 200)) {
+      pictureList.append(el('div', { class: 'admin-row' },
+        el('div', { class: 'station-main' },
+          el('span', { class: 'mono hint', text: when(p.sentAt) }),
+          el('b', { class: 'mono', text: p.sender }),
+          el('span', { class: 'mono', text: p.fileName }),
+          el('span', { class: 'hint', text: kb(p.size) }))));
+    }
+  }
+
   async function load(): Promise<void> {
+    void loadPictures();
     try {
       [members, reports] = await Promise.all([
         api.adminMembers().then((r) => { autoApprove = r.autoApprove !== false; return r.members; }),
@@ -269,6 +308,9 @@ function adminPanel(ctx: Ctx, me: MemberInfo): { node: HTMLElement; reload: () =
     deletedBox,
     el('h3', { text: 'Reports from members' }),
     reportList,
+    el('h3', { text: 'Pictures' }),
+    el('p', { class: 'hint', text: 'SSTV pictures members have sent: file name, size, date and sender. The pictures themselves never reach the server.' }),
+    pictureList,
   );
   void load();
   return { node: panel, reload: load };

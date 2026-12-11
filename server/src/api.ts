@@ -12,11 +12,13 @@
  */
 
 import { DEFAULT_BAND_PLAN } from '../../src/core/tuning';
+import { isModeId, type ModeId } from '../../src/core/modes';
 import { DEFAULT_COURSE, buildExam, gradeExam } from '../../src/core/koch';
 import { schedule } from '../../src/core/timing';
 import { issueTrainingIdentifier, parseCallsign } from '../../src/core/callsign';
 import { seeded } from '../../src/core/random';
 import { normaliseRst } from '../../src/core/rst';
+import { WeatherService } from './weather';
 import type { Role } from '../../src/core/signalling';
 import { randomBytes } from 'node:crypto';
 import qrcode from 'qrcode-generator';
@@ -175,6 +177,7 @@ function parseOpen(raw: unknown): OpenSession | null {
 
 function parseUpload(raw: unknown): TrainingUpload | null {
   if (!isObject(raw)) return null;
+  if (raw['mode'] !== undefined && !isModeId(raw['mode'])) return null;
   const id = str(raw['id']) ? raw['id'].trim() : '';
   if (id === '' || id.length > 64) return null;
   const startedAt = intAt(raw, 'startedAt');
@@ -221,6 +224,10 @@ function parseUpload(raw: unknown): TrainingUpload | null {
        * conditions label is a far smaller harm than losing the session.
        */
       conditions: KNOWN_CONDITIONS.has(String(raw['conditions'])) ? String(raw['conditions']) : 'off',
+      // A60. Absent is CW, which is what every older client sends; an
+      // unknown mode is refused below rather than filed under CW, where it
+      // would move the member's Koch position.
+      mode: raw['mode'] === undefined ? 'cw' : (raw['mode'] as ModeId),
     },
     characters,
   };
@@ -346,27 +353,48 @@ export class Api {
       case 'GET /api/me/contacts': return this.contacts(req.token);
       case 'GET /api/admin/members': return this.adminMembers(req.token);
       case 'GET /api/admin/reports': return this.adminReports(req.token);
+      case 'GET /api/admin/pictures': return this.adminPictures(req.token);
+      // A60: the server's clock, for FT8's fifteen-second periods. Public and
+      // cheap; the client measures its own offset from the round trip.
+      case 'GET /api/time': return ok({ t: this.now() });
       case 'GET /api/band-plan': return ok(DEFAULT_BAND_PLAN);
       default: {
         if (req.method === 'GET') {
-          const c = CERTIFICATE_ROUTE.exec(req.path);
-          if (c) return this.showCertificate(c[1] as string);
-          const page = CERTIFICATE_PAGE.exec(req.path);
-          if (page) return this.certificatePage(page[1] as string);
+          // Live weather for the A0WX practice broadcast. Public: no member
+          // data is involved, and the answer is cached per city.
+          const w = /^\/api\/weather\/([a-z-]{2,30})$/.exec(req.path);
+          if (w) {
+            const data = await this.weather.forCity(w[1] as string);
+            return data ? ok(data) : bad(503, 'no weather for that city just now');
+          }
         }
-        if (req.method === 'PUT') {
-          const c = /^\/api\/me\/contacts\/(\d+)$/.exec(req.path);
-          if (c) return this.noteContact(req.token, Number(c[1]), req.body);
-        }
-        if (req.method === 'POST') {
-          const m = ADMIN_MEMBER_ROUTE.exec(req.path);
-          if (m) return this.adminAct(req.token, Number(m[1]), m[2] as AdminAction, req.body);
-          const r = ADMIN_REPORT_ROUTE.exec(req.path);
-          if (r) return this.adminResolve(req.token, Number(r[1]));
-        }
-        return bad(404, 'no such route');
+        return this.routeRest(req);
       }
     }
+  }
+
+  /** Live weather (A0WX); a test can pass its own. */
+  weather = new WeatherService(undefined, () => this.now(), (line) => this.log(line));
+
+  /** The routes with a parameter in the path. */
+  private async routeRest(req: ApiRequest): Promise<ApiResponse> {
+    if (req.method === 'GET') {
+      const c = CERTIFICATE_ROUTE.exec(req.path);
+      if (c) return this.showCertificate(c[1] as string);
+      const page = CERTIFICATE_PAGE.exec(req.path);
+      if (page) return this.certificatePage(page[1] as string);
+    }
+    if (req.method === 'PUT') {
+      const c = /^\/api\/me\/contacts\/(\d+)$/.exec(req.path);
+      if (c) return this.noteContact(req.token, Number(c[1]), req.body);
+    }
+    if (req.method === 'POST') {
+      const m = ADMIN_MEMBER_ROUTE.exec(req.path);
+      if (m) return this.adminAct(req.token, Number(m[1]), m[2] as AdminAction, req.body);
+      const r = ADMIN_REPORT_ROUTE.exec(req.path);
+      if (r) return this.adminResolve(req.token, Number(r[1]));
+    }
+    return bad(404, 'no such route');
   }
 
   private async session(token: string | null): Promise<Member | null> {
@@ -803,7 +831,7 @@ export class Api {
     const m = await this.session(token);
     if (!m) return bad(401, 'not signed in');
     if (!m.keepRecords) {
-      return ok({ keepRecords: false, sessions: [], characters: [], unlocked: 0, weights: {}, open: null });
+      return ok({ keepRecords: false, sessions: [], characters: [], byMode: {}, unlocked: 0, weights: {}, open: null });
     }
     const report = await this.store.trainingReport(m.id);
     return ok({ keepRecords: true, ...report });
@@ -1198,6 +1226,20 @@ licence, and it is not an examination for one.</p>`);
       // A58: the admin table words callsign status by whether approval is automatic.
       autoApprove: this.autoApprove,
     });
+  }
+
+  /**
+   * A60: the pictures members have sent of their own, newest first: who,
+   * which file, how large, when. The pictures themselves were never here.
+   */
+  private async adminPictures(token: string | null): Promise<ApiResponse> {
+    const m = await this.admin(token);
+    if (Api.isResponse(m)) return m;
+    const members = new Map((await this.store.listMembers()).map((x) => [x.id, x.callsign]));
+    const pictures = (await this.store.listPictures()).map((p) => ({
+      fileName: p.fileName, size: p.size, sentAt: p.sentAt, sender: members.get(p.memberId) ?? '?',
+    }));
+    return ok({ pictures });
   }
 
   private async adminReports(token: string | null): Promise<ApiResponse> {

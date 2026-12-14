@@ -17,6 +17,7 @@ import {
   ABBREVIATIONS, GLOSSARY, HANDOVER_SIGNALS, KEY_TYPES, PROSIGN_MISTAKES, PROSIGN_NOTES, Q_CODES,
 } from '../data/reference';
 import { el } from './dom';
+import { makerCards } from './maker-links';
 import { PRIVACY_URL, VIDEO_SHORT_URL, VIDEO_TOUR_URL, YOUTUBE_CHANNEL_URL } from './context';
 import type { Ctx, View } from './context';
 
@@ -192,6 +193,7 @@ export function helpView(ctx: Ctx): View {
           });
           return again;
         })()),
+      el('div', { class: 'maker-about' }, ...makerCards()),
       el('div', { class: 'row' },
         el('span', { class: 'badge' }, 'Version ',
           el('b', { text: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev' })),
@@ -1081,7 +1083,7 @@ export function helpView(ctx: Ctx): View {
       el('p', {},
         'A0WX is also on the air: it sends without a break on 7 048.50 kHz, seen and heard in any mode and decoded in RTTY, near the top '
         + 'of the RTTY segment. Real weather stations are outside the amateur bands; this one is inside so the radio '
-        + 'can reach it. In RTTY, click its mark or tune there: the decoder switches to 50 Bd and 450 Hz by itself (a short '
+        + 'can reach it. In RTTY, tune there (the dial, the step keys, NEXT, or a drag across the waterfall): the decoder switches to 50 Bd and 450 Hz by itself (a short '
         + 'note says so) and the reports print. To read other members again, tap the Bd and Hz readings in the display '
         + 'to step back to 45.45 Bd and 170 Hz. Leave the band and it goes quiet with everyone else.'),
     ),

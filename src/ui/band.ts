@@ -729,6 +729,9 @@ export function bandView(ctx: Ctx): View {
         else clusters.push([s]);
       }
       for (const s of sorted) {
+        // 12 Dec (Mohammad, r41): "remove the marker on all radios". A0WX keeps its label and waterfall trace;
+        // tune to it with the dial, the step keys, Next or a click on the waterfall.
+        if (s.id === WX_KEY) continue;
         const r = receptionOf(s, receiver(), band);
         const classes = ['band-mark'];
         if (r.audible) classes.push('audible');

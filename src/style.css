@@ -1583,3 +1583,10 @@ dialog.notice-dialog .row { justify-content: flex-end; margin-top: 6px; }
 .city-chip:hover { border-color: var(--vfd-dim); }
 .city-chip[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
 @media (pointer: coarse) { .city-chip { min-height: 40px; font-size: 0.9rem; } }
+
+/* 14 Dec 2026 (0.16.2, RFD A61): "More from the same maker" (welcome page, Help > About, footer). */
+.maker-about { margin: 0; padding-bottom: 16px; }
+.maker-about .landing-cap { margin-top: 4px; }
+.maker-line { margin: 10px 0 0; }
+.maker-line a { color: inherit; border-bottom: 1px solid var(--line); text-decoration: none; }
+.maker-line a:hover { color: var(--engrave); }

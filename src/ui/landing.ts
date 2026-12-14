@@ -23,6 +23,7 @@ import { KOCH_ORDER, MORSE } from '../core/morse';
 import { DEFAULT_COURSE } from '../core/koch';
 import { spectrumRow, waterfallColour } from '../core/spectrum';
 import { clear, el } from './dom';
+import { makerCards } from './maker-links';
 import { PRIVACY_URL, VIDEO_SHORT_URL, VIDEO_TOUR_URL, YOUTUBE_CHANNEL_URL, type View } from './context';
 
 /** What the landing view can send the visitor off to do. */
@@ -264,6 +265,7 @@ export function landingView(actions: LandingActions): View {
     pdfs,
     el('p', { class: 'landing-cap', text: 'See it at work first: the videos' }),
     videos,
+    ...makerCards(),
     learn,
     el('div', { class: 'landing-colophon' },
       el('p', {}, 'RESONIK CW Trainer · Made by Mohammad Bahrololoum (ex EP2MHB) · ',

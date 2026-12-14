@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { decodeLines, effectiveSkin, faceFrequency, isRadioSkin, PHONE_WIDTH_PX, RADIO_SKINS, readRadioSkin } from '../src/ui/radio/skins';
 import { needleAngle, sScalePos } from '../src/ui/radio/meter-svg';
 import { DESK, FIELD } from '../src/ui/radio/templates';
@@ -16,6 +17,11 @@ describe('radio interfaces (0.16.0)', () => {
     expect(effectiveSkin('desk', 1280)).toBe('desk');
     expect(effectiveSkin('handheld', 1280)).toBe('handheld');
     expect(isRadioSkin('classic')).toBe(false);
+  });
+  it('draws no A0WX station marker on any radio, and A0WX\'s trace at full strength (12 Dec, r41)', () => {
+    const band = readFileSync(new URL('../src/ui/band.ts', import.meta.url), 'utf8');
+    expect(band).toMatch(/for \(const s of sorted\) \{\n(?:\s*\/\/.*\n)*\s*if \(s\.id === WX_KEY\) continue;\n\s*const r = receptionOf/);
+    expect(band).toContain('if (wxOn()) list.push(...rttyTraces(WX_KEY, WX_ON_AIR_HZ, WX_ON_AIR_STRENGTH, span, nowMs, WX_SHIFT_HZ));');
   });
   it('shows the frequency as the radios do', () => {
     expect(faceFrequency(7_045_040)).toEqual({ main: '7.045', small: '04' });

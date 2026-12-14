@@ -24,6 +24,7 @@ import { progressView } from './ui/progress';
 import { syncTraining } from './net/training';
 import { qsoView } from './ui/qso';
 import { landingView, shouldShowLanding } from './ui/landing';
+import { makerLine } from './ui/maker-links';
 import { receiveView } from './ui/receive';
 import { sendView } from './ui/send';
 import { settingsView } from './ui/settings';
@@ -384,7 +385,8 @@ async function boot(): Promise<void> {
       main,
       el('footer', { class: 'hint', style: 'margin-top:2rem' },
         'Practice needs no account and stays on this device. “On air” talks to the server once you sign in, and so does the final exam at the end of the course. Nothing else does. ',
-        el('span', { text: 'Audio needs one click before it can start, in every browser.' })),
+        el('span', { text: 'Audio needs one click before it can start, in every browser.' }),
+        makerLine()),
     ),
   );
   root.setAttribute('aria-busy', 'false');

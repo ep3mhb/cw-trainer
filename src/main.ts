@@ -23,8 +23,9 @@ import { helpView } from './ui/help';
 import { progressView } from './ui/progress';
 import { syncTraining } from './net/training';
 import { qsoView } from './ui/qso';
-import { landingView, shouldShowLanding } from './ui/landing';
-import { makerLine } from './ui/maker-links';
+import { shouldShowLanding } from './ui/landing';
+import { entryAction, siteHome, takeStart } from './ui/site-home';
+import { makerLine, siteFooter } from './ui/maker-links';
 import { receiveView } from './ui/receive';
 import { sendView } from './ui/send';
 import { settingsView } from './ui/settings';
@@ -332,7 +333,6 @@ async function boot(): Promise<void> {
 
   function show(id: TabId): void {
     if (!visible(id)) return;
-    dismissLanding();
     if (id === currentId) {
       void current?.refresh?.();
       return;
@@ -375,9 +375,14 @@ async function boot(): Promise<void> {
         el('p', { class: 'app-title' },
           // 0.14.0: the brand is the master logo, never retyped — the header's
           // small-caps face would render it as "rESONiK". Product name follows.
-          el('img', { class: 'brand-logo', src: './brand/resonik-logo-reversed-tight.svg', alt: 'RESONIK', width: '950', height: '180' }),
+          // 0.16.3: the logo is the way back to the site's welcome page.
+          el('a', { class: 'brand-home', href: siteHome(), title: 'cw.mikroutik.com' },
+            el('img', { class: 'brand-logo', src: './brand/resonik-logo-reversed-tight.svg', alt: 'RESONIK, home page', width: '950', height: '180' })),
           ' CW Trainer', el('span', { class: 'sub', text: 'Koch course, sending practice and progress — all in this browser' })),
-        el('div', { class: 'row' }, startAudioButton, statusRow),
+        // 0.16.3: a plain, visible way back to the site's page (the logo goes there too).
+        el('div', { class: 'row' },
+          el('a', { class: 'btn home-link', href: siteHome() }, '\u2190 Home page'),
+          startAudioButton, statusRow),
       ),
       nav,
       updateBanner,
@@ -387,6 +392,7 @@ async function boot(): Promise<void> {
         'Practice needs no account and stays on this device. “On air” talks to the server once you sign in, and so does the final exam at the end of the course. Nothing else does. ',
         el('span', { text: 'Audio needs one click before it can start, in every browser.' }),
         makerLine()),
+      siteFooter(),
     ),
   );
   root.setAttribute('aria-busy', 'false');
@@ -418,44 +424,6 @@ async function boot(): Promise<void> {
     main.append(certificateLookup(serial, (s) => api.certificate(s)));
   };
 
-  /*
-   * RFD A38: the landing view.
-   *
-   * It takes over the panel in the same way a scanned certificate does, and
-   * for the same reason — somebody who has never been here has no use for a
-   * row of eight tabs and a speed badge before they know what this is. The
-   * difference is that it is dismissed into the application rather than
-   * being a dead end, so the furniture comes back as soon as they choose
-   * anything.
-   *
-   * The decision to show it is made from what the browser holds, not from a
-   * flag of its own: one drill is a history, and a history is what makes
-   * somebody not a first-time visitor. See shouldShowLanding.
-   */
-  let landing: View | null = null;
-  const showLanding = (): void => {
-    current?.dispose?.();
-    current = null;
-    currentId = null;
-    for (const [, button] of buttons) button.setAttribute('aria-selected', 'false');
-    document.body.classList.add('landing-open');
-    landing?.dispose?.();
-    landing = landingView({
-      startLesson: () => { dismissLanding(); show('receive'); },
-      listenToBand: () => { dismissLanding(); show('air'); },
-      dismiss: () => { dismissLanding(); show('receive'); },
-    });
-    clear(main);
-    main.append(landing.node);
-  };
-  function dismissLanding(): void {
-    landing?.dispose?.();
-    landing = null;
-    document.body.classList.remove('landing-open');
-  }
-  // Help needs a way back to it, so nothing is unreachable for having been
-  // dismissed once (A38).
-  (window as unknown as { __cwLanding: () => void }).__cwLanding = showLanding;
 
   /**
    * RFD A55: after a confirmation link, build the On air tab again so it
@@ -468,23 +436,52 @@ async function boot(): Promise<void> {
     show('air');
   }
 
+  /*
+   * 0.16.3: the trainer moved to /app/, and the site's own pages (/, /fa/,
+   * /ar/) now do the welcoming. Their buttons open it with ?start=<tab>, so a
+   * visitor who has just read the welcome page is not shown a second one: the
+   * tab they chose opens. The query is removed at once, so a copied address
+   * stays clean.
+   */
+  const { start: startParam, clean } = takeStart(window.location.search, window.location.pathname, window.location.hash);
+  if (clean !== null) window.history.replaceState(null, '', clean);
   const scanned = certificateSerial();
   const fromHash = window.location.hash.replace('#', '') as TabId;
   // RFD A55: the link mailed at registration. Read before show() replaces the hash.
   const confirmToken = confirmTokenInHash();
-  if (scanned !== null) showCertificate(scanned);
-  else if (window.location.hash.startsWith('#reset=')) show('air');
-  else if (confirmToken !== null) {
+  /*
+   * 0.16.3: one front door. The order is decided in site-home.ts
+   * (entryAction, with its tests): errands first, then ?start=<tab> from the
+   * site's buttons, then a browser that has never been here is sent to the
+   * site's welcome page in the language it last used there (never an
+   * installed app), and otherwise the tab in the hash. The site's buttons
+   * come back with ?start=<tab>, so this cannot loop.
+   */
+  const entry = entryAction({
+    certificate: scanned !== null,
+    hash: window.location.hash,
+    confirm: confirmToken !== null,
+    start: startParam,
+    isNew: scanned === null && confirmToken === null && startParam === null && shouldShowLanding(
+      { sessions: (await store.sessions()).length, attempts: (await store.attempts()).length },
+      readSession() !== null,
+      window.location.hash,
+    ),
+    installed: standalone(),
+    visible: (tab) => visible(tab as TabId),
+  });
+  if (entry.kind === 'certificate' && scanned !== null) showCertificate(scanned);
+  else if (entry.kind === 'reset') show('air');
+  else if (entry.kind === 'confirm' && confirmToken !== null) {
     show('air');
     // Rebuilt afterwards so the signed-in panel stops asking for a confirmation just given.
     void confirmFromLink(ctx, confirmToken).then(rebuildAir);
   }
-  else if (shouldShowLanding(
-    { sessions: (await store.sessions()).length, attempts: (await store.attempts()).length },
-    readSession() !== null,
-    window.location.hash,
-  )) showLanding();
-  else show(visible(fromHash) ? fromHash : 'receive');
+  else if (entry.kind === 'site') {
+    window.location.replace(siteHome());
+    return;
+  }
+  else show((entry.kind === 'tab' ? entry.tab : 'receive') as TabId);
 
   /*
    * RFD A37. Only the tab in view is built, so until 0.9.0 the application
@@ -510,8 +507,7 @@ async function boot(): Promise<void> {
         // off the bar until the server has said who is signed in, so the
         // first show() fell back to Receive; go where the link pointed.
         if (fromHash === 'admin' && member.role === 'admin' && currentId !== 'admin') {
-          dismissLanding();
-          show('admin');
+                show('admin');
         }
       },
       () => undefined,
@@ -527,8 +523,7 @@ async function boot(): Promise<void> {
     // RFD A55: the confirmation link opened in a tab where the application is already running.
     const confirm = confirmTokenInHash();
     if (confirm !== null) {
-      dismissLanding();
-      show('air');
+        show('air');
       void confirmFromLink(ctx, confirm).then(rebuildAir);
       return;
     }
@@ -668,3 +663,13 @@ function watchForUpdates(registration: ServiceWorkerRegistration, banner: HTMLEl
 }
 
 void boot();
+
+/** Opened as an installed app (home screen or dock), not in a browser tab. */
+function standalone(): boolean {
+  try {
+    return window.matchMedia('(display-mode: standalone)').matches
+      || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  } catch {
+    return false;
+  }
+}

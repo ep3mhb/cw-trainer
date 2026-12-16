@@ -30,8 +30,18 @@ const TYPES = {
 };
 
 const server = http.createServer(async (req, res) => {
+  // 0.16.3: the trainer lives at /app/ and the site's own page is at /.
+  // A stub stands in for the site's page, so the front-door redirect can be
+  // seen to land there.
   const path = (req.url ?? '/').split('?')[0];
-  const file = join(DIST, path === '/' ? 'index.html' : decodeURIComponent(path));
+  if (path === '/favicon.ico') { res.writeHead(204); res.end(); return; } // the site has one; the stub needs one too
+  if (!path.startsWith('/app/')) {
+    res.writeHead(path === '/' ? 200 : 404, { 'content-type': 'text/html' });
+    res.end(path === '/' ? '<!doctype html><title>Site page</title><h1>Site page</h1>' : 'not found');
+    return;
+  }
+  const rel = path.slice('/app'.length);
+  const file = join(DIST, rel === '/' ? 'index.html' : decodeURIComponent(rel));
   try {
     const body = await readFile(file);
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
@@ -71,8 +81,13 @@ try {
   });
   page.on('dialog', (d) => void d.accept());
 
-  await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle' });
+  // 0.16.3, one front door: a browser that has never been here is sent to the site's page.
+  await page.goto(`http://localhost:${PORT}/app/`, { waitUntil: 'networkidle' });
+  check('a new browser opening /app/ is sent to the site page', new URL(page.url()).pathname === '/' && (await page.title()) === 'Site page', page.url());
+  // ...and the site's buttons come back with ?start=<tab>, which goes straight in and leaves a clean address.
+  await page.goto(`http://localhost:${PORT}/app/?start=receive`, { waitUntil: 'networkidle' });
   await page.waitForSelector('nav.tabs button', { timeout: 15000 });
+  check('?start=receive opens the trainer and is removed from the address', new URL(page.url()).search === '', page.url());
 
   // Named rather than counted: adding a tab should be a deliberate edit here,
   // and a rename should fail loudly rather than silently still counting 5.
@@ -86,10 +101,10 @@ try {
   check('the ADMIN tab is not shown to a browser that is not signed in',
     await page.locator('nav.tabs button:has-text("ADMIN")').isHidden());
   // ...and asking for it by hash does not open it either.
-  await page.goto(`http://localhost:${PORT}/#admin`, { waitUntil: 'networkidle' });
+  await page.goto(`http://localhost:${PORT}/app/?start=admin#admin`, { waitUntil: 'networkidle' });
   check('#admin does not open the administrator tab without an administrator',
     !/Administration/.test(await page.locator('#panel').innerText()));
-  await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle' });
+  await page.goto(`http://localhost:${PORT}/app/?start=receive`, { waitUntil: 'networkidle' });
   await page.waitForSelector('nav.tabs button', { timeout: 15000 });
   check('no console or page errors on load', errors.length === 0, errors.join(' | '));
   check('header reports speed and course', /WPM/.test(await page.locator('.top-status').innerText()));
@@ -407,7 +422,9 @@ try {
     const request = indexedDB.deleteDatabase('cw-trainer');
     request.onsuccess = request.onerror = request.onblocked = () => resolve();
   }));
-  await page.reload({ waitUntil: 'networkidle' });
+  // 0.16.3: an emptied browser is a new browser, and a new browser opening
+  // /app/ is sent to the site's page; the site's buttons bring it back with ?start=.
+  await page.goto(`http://localhost:${PORT}/app/?start=progress`, { waitUntil: 'networkidle' });
   await page.locator('nav.tabs button:has-text("Progress")').click();
   await page.waitForTimeout(500);
   check(

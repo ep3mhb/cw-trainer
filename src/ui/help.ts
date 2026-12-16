@@ -18,6 +18,7 @@ import {
 } from '../data/reference';
 import { el } from './dom';
 import { makerCards } from './maker-links';
+import { LANG_NAMES, manualFor, siteHome, siteLang } from './site-home';
 import { PRIVACY_URL, VIDEO_SHORT_URL, VIDEO_TOUR_URL, YOUTUBE_CHANNEL_URL } from './context';
 import type { Ctx, View } from './context';
 
@@ -182,17 +183,11 @@ export function helpView(ctx: Ctx): View {
         el('span', { text: '. You can close your account, and withdraw a certificate, yourself at any '
           + 'time \u2014 both are under “Your account” on the Settings tab.' })),
       el('p', { class: 'hint' },
-        el('span', { text: 'New here, or showing somebody else? The welcome page ends with a short guide to how to '
-          + 'learn Morse code. ' }),
-        (() => {
-          const again = el('button', { class: 'btn', type: 'button', text: 'Open the welcome page' });
-          again.addEventListener('click', () => {
-            // A38: reopenable, so dismissing it once does not make it
-            // unreachable. The shell owns the panel, so it owns this.
-            (window as unknown as { __cwLanding?: () => void }).__cwLanding?.();
-          });
-          return again;
-        })()),
+        el('span', { text: 'New here, or showing somebody else? The welcome page, with a short guide to how to '
+          + 'learn Morse code, is the site\u2019s home page: ' }),
+        // 0.16.3: the site's page, in the language this browser last used there.
+        el('a', { href: siteHome(), text: 'cw.mikroutik.com' }),
+        el('span', { text: '. The RESONIK logo at the top of every tab goes there too.' })),
       el('div', { class: 'maker-about' }, ...makerCards()),
       el('div', { class: 'row' },
         el('span', { class: 'badge' }, 'Version ',
@@ -203,22 +198,15 @@ export function helpView(ctx: Ctx): View {
         'Phase 1 (the course, sending practice, the simulated operator) has been in member use since ' +
         '20 September 2026; Phase 2 (accounts and live contacts between members) since 21 September. ' +
         'What each version changed is in the repository\u2019s ROADMAP.'),
+      // 0.16.3: the manual of the visitor's language only (each language is a site of its own).
       el('p', { class: 'manual-links' },
-        el('b', { text: 'The user manual, with screenshots of every tab, to read online: ' }),
-        el('a', { href: './manual/en/', target: '_blank', rel: 'noopener', text: 'English' }),
-        ' \u00b7 ',
-        el('a', { href: './manual/fa/', target: '_blank', rel: 'noopener', lang: 'fa', text: '\u0641\u0627\u0631\u0633\u06cc' }),
-        el('span', { class: 'hint', text: ' (Persian) \u00b7 ' }),
-        el('a', { href: './manual/ar/', target: '_blank', rel: 'noopener', lang: 'ar', text: '\u0627\u0644\u0639\u0631\u0628\u064a\u0629' }),
-        el('span', { class: 'hint', text: ' (Arabic). One page per chapter; once read, a chapter opens without a connection too.' })),
-      el('p', { class: 'manual-links' },
-        el('b', { text: 'The same manual as an A4 PDF (about 3.5 MB), for printing: ' }),
-        el('a', { href: './manual/CW-Trainer-User-Manual-EN.pdf', target: '_blank', rel: 'noopener', text: 'English' }),
-        ' \u00b7 ',
-        el('a', { href: './manual/CW-Trainer-User-Manual-FA.pdf', target: '_blank', rel: 'noopener', lang: 'fa', text: '\u0641\u0627\u0631\u0633\u06cc' }),
-        el('span', { class: 'hint', text: ' (Persian) \u00b7 ' }),
-        el('a', { href: './manual/CW-Trainer-User-Manual-AR.pdf', target: '_blank', rel: 'noopener', lang: 'ar', text: '\u0627\u0644\u0639\u0631\u0628\u064a\u0629' }),
-        el('span', { class: 'hint', text: ' (Arabic). This page is the short version; the manual is the long one.' })),
+        el('b', { text: `The user manual (${LANG_NAMES[siteLang()]}), with screenshots of every tab: ` }),
+        el('a', { href: manualFor().web, target: '_blank', rel: 'noopener', text: 'read online' }),
+        el('span', { class: 'hint', text: ' (one page per chapter; once read, a chapter opens without a connection too) \u00b7 ' }),
+        el('a', { href: manualFor().pdf, target: '_blank', rel: 'noopener', text: 'A4 PDF for printing' }),
+        el('span', { class: 'hint', text: '. This page is the short version; the manual is the long one.' })),
+      // The videos are in English: shown to visitors from the English site only.
+      ...(siteLang() === 'en' ? [
       el('p', { class: 'manual-links' },
         el('b', { text: 'Two videos show it at work: ' }),
         el('a', { href: VIDEO_TOUR_URL, target: '_blank', rel: 'noopener', text: 'the video tour' }),
@@ -227,6 +215,7 @@ export function helpView(ctx: Ctx): View {
         el('span', { class: 'hint', text: ' (20 seconds), both on YouTube, where ' }),
         el('a', { href: YOUTUBE_CHANNEL_URL, target: '_blank', rel: 'noopener', text: 'the RESONIK channel' }),
         el('span', { class: 'hint', text: ' has the others.' })),
+      ] : []),
       el('p', { class: 'hint' },
         'RESONIK CW Trainer is part of RESONIK, the amateur radio brand that also covers the Caspian 4 ' +
         'transceiver and the RESONIK firmware for the ATS Mini receiver. Until version 0.14.0 it was ' +

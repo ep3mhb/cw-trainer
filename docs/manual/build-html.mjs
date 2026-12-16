@@ -33,16 +33,26 @@ const CHROME = {
     manual: 'User manual', start: 'Start reading', prev: 'Previous chapter', next: 'Next chapter',
     pdf: 'Download the PDF', app: 'Open the application', inChapter: 'In this chapter', skip: 'Skip to the text',
     name: 'English', pdfFile: 'CW-Trainer-User-Manual-EN.pdf',
+    // 0.16.3: the site's standard header link and footer, as on cw.mikroutik.com/ (Website Hugo, data/page/en.yaml)
+    home: '/', homeLabel: 'Home page', makerHome: 'https://www.mikroutik.com/', privacy: 'Privacy notice', youtube: true,
+    sign: '73 de <span class="lc">ex</span> EP2MHB',
+    foot1: 'RESONIK <bdi>CW Trainer</bdi> · made by Mohammad Bahrololoum · not affiliated with MikroTik®.',
   },
   fa: {
     manual: 'راهنمای کاربر', start: 'شروع مطالعه', prev: 'فصل قبل', next: 'فصل بعد',
     pdf: 'دریافت نسخهٔ PDF', app: 'باز کردن برنامه', inChapter: 'در این فصل', skip: 'رفتن به متن',
     name: 'فارسی', pdfFile: 'CW-Trainer-User-Manual-FA.pdf',
+    home: '/fa/', homeLabel: 'صفحهٔ اصلی', makerHome: 'https://www.mikroutik.com/fa/', privacy: 'بیانیهٔ حریم خصوصی', youtube: false,
+    sign: '۷۳ از محمد، <bdi dir="ltr">ex EP2MHB</bdi>',
+    foot1: '<bdi>RESONIK CW Trainer</bdi> · ساختهٔ محمد بحرالعلوم · بدون وابستگی به MikroTik®.',
   },
   ar: {
     manual: 'دليل المستخدم', start: 'ابدأ القراءة', prev: 'الفصل السابق', next: 'الفصل التالي',
     pdf: 'تنزيل نسخة PDF', app: 'افتح التطبيق', inChapter: 'في هذا الفصل', skip: 'انتقل إلى النص',
     name: 'العربية', pdfFile: 'CW-Trainer-User-Manual-AR.pdf',
+    home: '/ar/', homeLabel: 'الصفحة الرئيسية', makerHome: 'https://www.mikroutik.com/ar/', privacy: 'بيان الخصوصية', youtube: false,
+    sign: '٧٣ من محمد، <bdi dir="ltr">ex EP2MHB</bdi>',
+    foot1: '<bdi>RESONIK CW Trainer</bdi> · من صنع محمد بحر العلوم · لا صلة له بشركة MikroTik®.',
   },
 };
 
@@ -145,7 +155,8 @@ function topBar(doc, n) {
 <header class="plate">
   <a class="brand" href="./" aria-label="RESONIK CW Trainer — ${esc(ui.manual)}"><img src="../../brand/resonik-logo-reversed-tight.svg" alt="RESONIK" width="150" height="28"><span><bdi>CW Trainer</bdi> · ${esc(ui.manual)}</span></a>
   <nav class="langs" aria-label="Languages">${langs}</nav>
-  <a class="btn primary" href="/">${esc(ui.app)}</a>
+  <a class="btn" href="${ui.home}">${esc(ui.homeLabel)}</a>
+  <a class="btn primary" href="/app/?start=receive">${esc(ui.app)}</a>
 </header>`;
 }
 
@@ -158,11 +169,19 @@ function contents(doc, current) {
 
 function footer(doc) {
   const ui = CHROME[doc.lang];
+  // 0.16.3: the manual's own line (title, version, PDF), then the site's standard footer, as on
+  // cw.mikroutik.com/ in the same language (Website Hugo, layouts/partials/footer.html).
   return `<footer class="foot">
-  <p>RESONIK <bdi>CW Trainer</bdi> — ${esc(doc.cover.subtitle)} · ${esc(doc.ui.version)}</p>
-  <p>${doc.cover.meta.slice(2).map(inline).join(' · ')} · <a href="https://www.mikroutik.com" dir="ltr">mikroutik.com</a> · <a href="https://www.mikroutik.com/privacy.html" lang="en" dir="ltr">Privacy notice</a></p>
-  <p><a href="../${ui.pdfFile}">${esc(ui.pdf)}</a></p>
-</footer>`;
+  <p>RESONIK <bdi>CW Trainer</bdi> — ${esc(doc.cover.subtitle)} · ${esc(doc.ui.version)} · <a href="/manual/${ui.pdfFile}">${esc(ui.pdf)}</a></p>
+</footer>
+<footer class="site"><div class="wrap">
+  <div>
+    <p class="sig">${ui.sign}</p>
+    <p>${ui.foot1}</p>
+    <p><a href="${ui.makerHome}" dir="ltr">mikroutik.com</a> · <a href="${ui.home}">${esc(ui.homeLabel)}</a> · <a href="https://github.com/ep3mhb/cw-trainer" rel="noopener" dir="ltr">GitHub</a>${ui.youtube ? ' · <a href="https://www.youtube.com/channel/UCoN1lx99kAzv9XInFAe05xQ" target="_blank" rel="noopener">YouTube</a>' : ''} · <a href="https://www.mikroutik.com/privacy.html" lang="en">${esc(ui.privacy)}</a></p>
+  </div>
+  <span class="fname" dir="ltr">cw.mikroutik.com</span>
+</div></footer>`;
 }
 
 function chapterPage(doc, ci) {
@@ -219,7 +238,7 @@ ${topBar(doc, 0)}
     <h1><bdi>CW Trainer</bdi> <span>${esc(doc.cover.subtitle)}</span></h1>
     <div class="leds">${doc.cover.leds.map((l) => `<span class="led">${esc(l)}</span>`).join('')}</div>
     <div class="meta">${doc.cover.meta.map((m) => `<div>${inline(m)}</div>`).join('')}</div>
-    <div class="keys"><a class="btn primary" href="${pageName(1)}">${esc(ui.start)}</a><a class="btn" href="../${ui.pdfFile}">${esc(ui.pdf)}</a><a class="btn" href="/">${esc(ui.app)}</a></div>
+    <div class="keys"><a class="btn primary" href="${pageName(1)}">${esc(ui.start)}</a><a class="btn" href="/manual/${ui.pdfFile}">${esc(ui.pdf)}</a><a class="btn" href="/app/?start=receive">${esc(ui.app)}</a></div>
   </div>
   <img src="${cover.url}" width="${cover.w}" height="${cover.h}" alt="">
 </section>
@@ -250,6 +269,21 @@ code{background:#eef0f4;padding:0 .3em;border-radius:3px;direction:ltr;unicode-b
 kbd{border:1px solid #c7ccd4;border-bottom-width:2px;border-radius:3px;padding:0 .35em;background:#fafafa;direction:ltr;unicode-bidi:isolate;}
 .skip{position:absolute;inset-inline-start:-999px;top:0;background:#fff;padding:.5rem 1rem;z-index:10;}
 .skip:focus{inset-inline-start:0;}
+/* 0.16.3: the RESONIK colour band and the site's standard footer, the same as on cw.mikroutik.com/ (brand.css) */
+body::before{content:"";display:block;height:11px;background:linear-gradient(to right,#F04770 0 20%,#F78C6A 20% 40%,#FFD167 40% 60%,#06D7A0 60% 80%,#108AB1 80% 100%)}
+footer.site{background:#141414;color:#c9c7c1;padding:40px 0 34px;font-size:13px;line-height:20px;margin-top:40px}
+footer.site .wrap{max-width:1100px;margin:0 auto;padding:0 24px;display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap}
+footer.site a{color:#F6F5F1}
+footer.site p{margin:0 0 6px}
+footer.site .sig{color:#F6F5F1;margin:0 0 10px;font-family:"JetBrains Mono",ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em}
+footer.site .sig .lc{text-transform:none}
+footer.site .fname{color:#8a8a8f;font-family:"JetBrains Mono",ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em}
+[dir="rtl"] footer.site .sig{font-family:inherit;text-transform:none;letter-spacing:0}
+@media (max-width:620px){footer.site a{display:inline-block;padding:9px 2px}}
+@media print{body::before,footer.site{display:none}}
+/* 0.16.3: a long address (a URL in chapter 8) no longer widens the page on a phone */
+.skip{white-space:nowrap}
+main p,main li,main td,main figcaption{overflow-wrap:break-word}
 /* the header plate, in the application's own panel colours */
 .plate{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;padding:.7rem 1.2rem;background:linear-gradient(180deg,var(--panel-2),var(--panel));color:#e8e6df;border-bottom:2px solid var(--amber);position:sticky;top:0;z-index:5;}
 .plate .brand{display:flex;align-items:center;gap:.7rem;color:#e8e6df;text-decoration:none;font-weight:600;letter-spacing:.02em;margin-inline-end:auto;}

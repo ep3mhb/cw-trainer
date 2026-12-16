@@ -19,9 +19,9 @@ const page = await context.newPage();
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed += 1; };
 
-await page.goto(`${BASE}/`, { waitUntil: 'load' });
+await page.goto(`${BASE}/?start=receive`, { waitUntil: 'load' }); // 0.16.3: as the site's buttons open it
 await page.evaluate(() => navigator.serviceWorker.ready);
-await page.reload({ waitUntil: 'load' });
+await page.goto(`${BASE}/?start=receive`, { waitUntil: 'load' });
 check(await page.evaluate(() => navigator.serviceWorker.controller !== null), 'the service worker controls the page');
 const appTitle = await page.title();
 
@@ -30,7 +30,7 @@ for (const path of ['/manual/en/chapter-2.html', '/manual/fa/', '/manual/ar/chap
 }
 await context.setOffline(true);
 
-await page.goto(`${BASE}/`, { waitUntil: 'load' });
+await page.goto(`${BASE}/?start=receive`, { waitUntil: 'load' }); // 0.16.3: as the site's buttons open it
 check(await page.title() === appTitle, `offline, "/" is still the application (${await page.title()})`);
 await page.goto(`${BASE}/manual/en/chapter-2.html`, { waitUntil: 'load' });
 check((await page.title()).startsWith('Chapter 2:'), 'offline, a chapter read before opens from the cache');

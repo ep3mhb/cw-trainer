@@ -3,95 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="Free online Morse code trainer: learn and practice Morse code with the Koch method, send with a real key, track progress. Guides in English, Persian, Arabic." />
+    <meta name="description" content="Free online Morse code trainer: learn and practice Morse code with the Koch method, send with a real key, track progress." />
     <meta name="theme-color" content="#11161d" />
-    <link rel="canonical" href="https://cw.mikroutik.com/" />
+    <link rel="canonical" href="https://cw.mikroutik.com/app/" />
     <meta property="og:title" content="Morse Code Trainer — Learn Morse Online, Free · RESONIK" />
-    <meta property="og:description" content="Free Morse code trainer that runs in your browser: the Koch method at full character speed, sending practice with a keyboard, straight key or paddle, and progress tracking. Manuals in English, Persian and Arabic." />
+    <meta property="og:description" content="Free Morse code trainer that runs in your browser: the Koch method at full character speed, sending practice with a keyboard, straight key or paddle, and progress tracking." />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://cw.mikroutik.com/" />
+    <meta property="og:url" content="https://cw.mikroutik.com/app/" />
     <title>Morse Code Trainer — Learn Morse Online, Free · RESONIK CW Trainer</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-    <!--
-      What the page IS, for a crawler: a free educational web application with
-      three manuals in three named languages. Nothing here is invented — no
-      rating, no user count — and every claim is checkable from the page.
-      Page counts are deliberately omitted: they change with every manual
-      rebuild, and an optional field that can go stale is worse than absent.
-    -->
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@graph": [
-          {
-            "@type": "WebApplication",
-            "@id": "https://cw.mikroutik.com/#app",
-            "name": "RESONIK CW Trainer",
-            "alternateName": ["CW Trainer", "Morse Code Trainer"],
-            "brand": { "@type": "Brand", "name": "RESONIK" },
-            "url": "https://cw.mikroutik.com/",
-            "applicationCategory": "EducationalApplication",
-            "operatingSystem": "Any — runs in a web browser",
-            "browserRequirements": "Requires JavaScript and Web Audio",
-            "isAccessibleForFree": true,
-            "offers": {
-              "@type": "Offer",
-              "price": "0",
-              "priceCurrency": "USD"
-            },
-            "inLanguage": "en",
-            "description": "Free online Morse code trainer that runs in the browser: the Koch method at full character speed with Farnsworth spacing, sending practice with a keyboard, straight key or iambic paddle, and live contacts with other members on a simulated 40-metre band. No account needed to practise.",
-            "author": {
-              "@type": "Person",
-              "name": "Mohammad Bahrololoum"
-            },
-            "teaches": "Morse code (CW) reception and sending",
-            "hasPart": [
-              {
-                "@id": "https://cw.mikroutik.com/manual/CW-Trainer-User-Manual-EN.pdf"
-              },
-              {
-                "@id": "https://cw.mikroutik.com/manual/CW-Trainer-User-Manual-FA.pdf"
-              },
-              {
-                "@id": "https://cw.mikroutik.com/manual/CW-Trainer-User-Manual-AR.pdf"
-              }
-            ]
-          },
-          {
-            "@type": "LearningResource",
-            "@id": "https://cw.mikroutik.com/manual/CW-Trainer-User-Manual-EN.pdf",
-            "name": "RESONIK CW Trainer — user manual (English)",
-            "inLanguage": "en",
-            "learningResourceType": "Manual",
-            "encodingFormat": "application/pdf",
-            "isAccessibleForFree": true,
-            "teaches": "Morse code (CW)"
-          },
-          {
-            "@type": "LearningResource",
-            "@id": "https://cw.mikroutik.com/manual/CW-Trainer-User-Manual-FA.pdf",
-            "name": "راهنمای کاربر RESONIK CW Trainer",
-            "inLanguage": "fa",
-            "learningResourceType": "Manual",
-            "encodingFormat": "application/pdf",
-            "isAccessibleForFree": true,
-            "teaches": "Morse code (CW)"
-          },
-          {
-            "@type": "LearningResource",
-            "@id": "https://cw.mikroutik.com/manual/CW-Trainer-User-Manual-AR.pdf",
-            "name": "دليل مستخدم RESONIK CW Trainer",
-            "inLanguage": "ar",
-            "learningResourceType": "Manual",
-            "encodingFormat": "application/pdf",
-            "isAccessibleForFree": true,
-            "teaches": "Morse code (CW)"
-          }
-        ]
-      }
-    </script>
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <!-- 0.16.3: the structured data (WebApplication) is on the site's English page, cw.mikroutik.com/. -->
   </head>
   <body>
     <noscript>RESONIK CW Trainer needs JavaScript, because the Morse tones are generated live in the browser.</noscript>
@@ -142,17 +65,8 @@
         </p>
         <p>
           A full beginner’s guide, with screenshots of every tab, to read here:
-          <a href="./manual/en/">user manual in English</a>
-          ·
-          <a href="./manual/fa/" lang="fa">راهنمای کاربر به فارسی</a>
-          ·
-          <a href="./manual/ar/" lang="ar">دليل المستخدم بالعربية</a>.
-          The same manuals as A4 PDFs:
-          <a href="./manual/CW-Trainer-User-Manual-EN.pdf">English</a>
-          ·
-          <a href="./manual/CW-Trainer-User-Manual-FA.pdf" lang="fa">فارسی</a>
-          ·
-          <a href="./manual/CW-Trainer-User-Manual-AR.pdf" lang="ar">العربية</a>.
+          <a href="./manual/en/">the user manual</a>,
+          also as an <a href="../manual/CW-Trainer-User-Manual-EN.pdf">A4 PDF</a>.
         </p>
         <p>
           See it at work first:

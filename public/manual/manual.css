@@ -16,6 +16,21 @@ code{background:#eef0f4;padding:0 .3em;border-radius:3px;direction:ltr;unicode-b
 kbd{border:1px solid #c7ccd4;border-bottom-width:2px;border-radius:3px;padding:0 .35em;background:#fafafa;direction:ltr;unicode-bidi:isolate;}
 .skip{position:absolute;inset-inline-start:-999px;top:0;background:#fff;padding:.5rem 1rem;z-index:10;}
 .skip:focus{inset-inline-start:0;}
+/* 0.16.3: the RESONIK colour band and the site's standard footer, the same as on cw.mikroutik.com/ (brand.css) */
+body::before{content:"";display:block;height:11px;background:linear-gradient(to right,#F04770 0 20%,#F78C6A 20% 40%,#FFD167 40% 60%,#06D7A0 60% 80%,#108AB1 80% 100%)}
+footer.site{background:#141414;color:#c9c7c1;padding:40px 0 34px;font-size:13px;line-height:20px;margin-top:40px}
+footer.site .wrap{max-width:1100px;margin:0 auto;padding:0 24px;display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap}
+footer.site a{color:#F6F5F1}
+footer.site p{margin:0 0 6px}
+footer.site .sig{color:#F6F5F1;margin:0 0 10px;font-family:"JetBrains Mono",ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em}
+footer.site .sig .lc{text-transform:none}
+footer.site .fname{color:#8a8a8f;font-family:"JetBrains Mono",ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em}
+[dir="rtl"] footer.site .sig{font-family:inherit;text-transform:none;letter-spacing:0}
+@media (max-width:620px){footer.site a{display:inline-block;padding:9px 2px}}
+@media print{body::before,footer.site{display:none}}
+/* 0.16.3: a long address (a URL in chapter 8) no longer widens the page on a phone */
+.skip{white-space:nowrap}
+main p,main li,main td,main figcaption{overflow-wrap:break-word}
 /* the header plate, in the application's own panel colours */
 .plate{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;padding:.7rem 1.2rem;background:linear-gradient(180deg,var(--panel-2),var(--panel));color:#e8e6df;border-bottom:2px solid var(--amber);position:sticky;top:0;z-index:5;}
 .plate .brand{display:flex;align-items:center;gap:.7rem;color:#e8e6df;text-decoration:none;font-weight:600;letter-spacing:.02em;margin-inline-end:auto;}

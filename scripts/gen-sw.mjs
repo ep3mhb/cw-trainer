@@ -114,7 +114,9 @@ self.addEventListener('fetch', (event) => {
   // be stored as ./index.html and served as the application offline. So
   // they take the second path: cached under their own address on first
   // read, like the PDFs, and readable offline after that.
-  const isManual = url.pathname.startsWith('/manual/');
+  // 0.16.3: under the worker's own scope, which is /app/ since the trainer moved there; the manual's
+  // copy for offline reading is /app/manual/ (the one at /manual/ is the site's, outside this scope).
+  const isManual = url.pathname.startsWith(new URL('./manual/', self.registration.scope).pathname);
   const isPage = !isManual && (request.mode === 'navigate'
     || url.pathname.endsWith('/index.html')
     || url.pathname === '/' || url.pathname.endsWith('/'));
